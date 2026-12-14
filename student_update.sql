@@ -26,6 +26,13 @@ ALTER TABLE rooms ADD COLUMN IF NOT EXISTS admin_password_hash TEXT;
 -- ลืมรหัส: ล้างแล้วตั้งใหม่จากหน้า "เข้าสู่ระบบจัดการ"
 --   UPDATE rooms SET admin_password_hash = NULL WHERE join_code = 'XXXXXX';
 
+-- ระบบคิว
+ALTER TABLE room_queues ADD COLUMN IF NOT EXISTS student_id TEXT;
+ALTER TABLE room_queues ADD COLUMN IF NOT EXISTS last_seen TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE room_queues ADD COLUMN IF NOT EXISTS admitted_at TIMESTAMPTZ;
+CREATE UNIQUE INDEX IF NOT EXISTS unique_queue_student
+    ON room_queues (room_id, student_id) WHERE student_id IS NOT NULL;
+
 -- 2) ผูกการจองกับรหัสนักเรียน (เว้นว่างได้ เพื่อไม่ให้การจองเก่าพัง)
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS student_id TEXT;
 

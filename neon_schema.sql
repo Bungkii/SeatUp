@@ -62,6 +62,12 @@ CREATE TABLE IF NOT EXISTS room_queues (
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+ALTER TABLE room_queues ADD COLUMN IF NOT EXISTS student_id TEXT;
+ALTER TABLE room_queues ADD COLUMN IF NOT EXISTS last_seen TIMESTAMPTZ DEFAULT NOW();
+ALTER TABLE room_queues ADD COLUMN IF NOT EXISTS admitted_at TIMESTAMPTZ;
+CREATE UNIQUE INDEX IF NOT EXISTS unique_queue_student
+    ON room_queues (room_id, student_id) WHERE student_id IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS feedbacks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     message TEXT NOT NULL,

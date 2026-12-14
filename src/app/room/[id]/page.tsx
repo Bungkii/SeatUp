@@ -56,18 +56,12 @@ function BookingContent({ roomId }: { roomId: string }) {
   const [selectedSeat, setSelectedSeat] = useState<string | null>(null); // เก็บโต๊ะที่คลิกเลือกอยู่
   const [loading, setLoading] = useState(true);
 
-  const [showOverlay, setShowOverlay] = useState(false);
-  const [isFadingOut, setIsFadingOut] = useState(false);
   const [timeLeft, setTimeLeft] = useState<{ d: number, h: number, m: number, s: number } | null>(null);
-  const [queueStatus, setQueueStatus] = useState<'not_joined' | 'waiting' | 'active'>('active');
+  const [queueStatus, setQueueStatus] = useState<'waiting' | 'active'>('waiting');
   const [queueRank, setQueueRank] = useState<number | null>(null);
   const [bookingEnded, setBookingEnded] = useState(false);
   const [isPreviewMode, setIsPreviewMode] = useState(false);
   const [pendingZoneSeat, setPendingZoneSeat] = useState<{ deskLabel: string, conditionText: string } | null>(null);
-
-  // สถานะเพื่อรองรับการคำนวณคิวใหม่แบบ Real-time
-  const [queueTime, setQueueTime] = useState<string | null>(null);
-  const [triggerRecount, setTriggerRecount] = useState(0);
 
   useEffect(() => {
     // โหลดชื่อที่เคยเซฟไว้เบื้องต้น (ถ้ามี) เผื่อว่าเข้าด้วยลิงก์เดิม
@@ -83,20 +77,6 @@ function BookingContent({ roomId }: { roomId: string }) {
 
         if (roomData) {
           setRoom(roomData);
-
-          if (typeof window !== 'undefined') {
-            const savedName = localStorage.getItem(`jongtee_name_${roomData.id}`);
-            const savedRank = localStorage.getItem(`jongtee_rank_${roomData.id}`);
-            const savedQueueTime = localStorage.getItem(`jongtee_queue_time_${roomData.id}`);
-            if (savedName && !studentName) setStudentName(savedName);
-            if (savedRank) {
-              setQueueRank(parseInt(savedRank, 10));
-              setQueueStatus('waiting');
-            }
-            if (savedQueueTime) {
-              setQueueTime(savedQueueTime);
-            }
-          }
 
           const fetchBookings = async () => {
             const bRes = await fetch(`/api/bookings?roomId=${roomData.id}`);
@@ -134,7 +114,6 @@ function BookingContent({ roomId }: { roomId: string }) {
           const bookingData = await bRes.json();
           setBookings(bookingData || []);
         }
-        setTriggerRecount(prev => prev + 1);
       } catch (e) {
         console.error('Polling error', e);
       }
@@ -142,26 +121,6 @@ function BookingContent({ roomId }: { roomId: string }) {
 
     return () => clearInterval(interval);
   }, [room?.id]);
-
-  // Effect สำหรับคำนวณคิวใหม่แบบ Real-time เมื่อมีคนออกจากคิว (หรือจองเสร็จ)
-  useEffect(() => {
-    if (queueTime && room && queueStatus !== 'active') {
-      const recount = async () => {
-        try {
-          const res = await fetch(`/api/queues?roomId=${room.id}&createdAt=${encodeURIComponent(queueTime)}`);
-          if (res.ok) {
-            const data = await res.json();
-            const rank = (data.count || 0) + 1;
-            setQueueRank(rank);
-            localStorage.setItem(`jongtee_rank_${room.id}`, rank.toString());
-          }
-        } catch (e) {
-          console.error('Queue recount error', e);
-        }
-      };
-      recount();
-    }
-  }, [triggerRecount, queueTime, room, queueStatus]);
 
   // กรอกเลขประจำตัวแล้วดึงชื่อมาล็อกให้อัตโนมัติ
   useEffect(() => {
@@ -202,124 +161,65 @@ function BookingContent({ roomId }: { roomId: string }) {
     }
   }, [room]);
 
-  // ระบบคิวและนับถอยหลัง
+  // นับถอยหลังเวลาเปิด และตรวจเวลาปิดจอง
   useEffect(() => {
     if (!room) return;
 
     const checkTime = () => {
-      const now = new Date().getTime();
-
-      // เช็คเวลาจบ
-      if (room.end_time) {
-        const end = new Date(room.end_time).getTime();
-        if (now > end) {
-          setBookingEnded(true);
-          return true; // จบการทำงาน timer
-        }
+      const now = Date.now();
+      if (room.end_time && now > new Date(room.end_time).getTime()) {
+        setBookingEnded(true);
+        return true; // จบการทำงาน timer
       }
-
-      // เช็คเวลาเริ่มและระบบคิว
-      if (room.start_time) {
-        const start = new Date(room.start_time).getTime();
-        const distance = start - now;
-
-        if (now < start) {
-          // ยังไม่ถึงเวลาเริ่ม
-          if (queueStatus === 'active') {
-            setQueueStatus('not_joined');
-          }
-          setShowOverlay(true);
-          setTimeLeft({
-            d: Math.floor(distance / (1000 * 60 * 60 * 24)),
-            h: Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
-            m: Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60)),
-            s: Math.floor((distance % (1000 * 60)) / 1000),
-          });
-          return false;
-        }
-
-        // กรณีเลยเวลาเริ่มแล้ว (now >= start)
-        if (queueStatus === 'not_joined') {
-          setShowOverlay(true);
-          setTimeLeft(null);
-          return false;
-        }
-
-        // ระบบคิวแบบ Virtual Waiting Room (ปล่อยเข้าทีละ 4 + จำนวนคนที่จองเสร็จแล้ว)
-        const allowedRank = 4 + bookings.length;
-
-        if (queueRank && queueRank <= allowedRank) {
-          if (queueStatus !== 'active') {
-            if (showOverlay) {
-              setIsFadingOut(true);
-              setTimeout(() => {
-                setShowOverlay(false);
-                setQueueStatus('active');
-              }, 500);
-            } else {
-              setQueueStatus('active');
-            }
-          }
-          return false;
-        } else {
-          setShowOverlay(true);
-          setTimeLeft(null);
-          return false;
-        }
-      }
-
+      const distance = room.start_time ? new Date(room.start_time).getTime() - now : 0;
+      setTimeLeft(distance > 0 ? {
+        d: Math.floor(distance / (1000 * 60 * 60 * 24)),
+        h: Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
+        m: Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60)),
+        s: Math.floor((distance % (1000 * 60)) / 1000),
+      } : null);
       return false;
     };
 
-    const isFinished = checkTime();
-    if (isFinished) return;
-
+    if (checkTime()) return;
     const interval = setInterval(() => {
       if (checkTime()) clearInterval(interval);
     }, 1000);
     return () => clearInterval(interval);
-  }, [room, queueStatus, queueRank, showOverlay, bookings.length]);
+  }, [room]);
 
-  const joinQueue = async () => {
-    if (!studentName.trim()) return showAlert('กรุณากรอกชื่อก่อนเข้าคิว');
-
-    // Check if user already booked
-    const hasBooked = bookings.some(b => b.user_name.trim().toLowerCase() === studentName.trim().toLowerCase());
-    if (hasBooked) {
-      return showAlert('ขออภัยครับ ชื่อนี้ได้ทำการจองที่นั่งไปแล้ว');
-    }
-
-    try {
-      const res = await fetch('/api/queues', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          room_id: room.id,
-          user_name: studentName.trim(),
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to join queue');
-
-      const rankRes = await fetch(`/api/queues?roomId=${room.id}&createdAt=${encodeURIComponent(data.created_at)}`);
-      const rankData = await rankRes.json();
-      const rank = (rankData.count || 0) + 1;
-
-      setQueueRank(rank);
-      setQueueTime(data.created_at);
+  // ระบบคิว: ทุกคนที่เข้าห้องต้องเข้าคิว ถ้ายังมีที่ว่างจะได้จองทันที
+  const needsQueue = entered && !viewOnly && !bookingEnded;
+  useEffect(() => {
+    if (!needsQueue || !room?.id) return;
+    let cancelled = false;
+    const heartbeat = async () => {
+      try {
+        const res = await fetch('/api/queues', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ room_id: room.id, user_name: studentName.trim(), student_id: studentId.trim() }),
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled) return;
+        setQueueRank(data.rank);
+        setQueueStatus(data.active ? 'active' : 'waiting');
+        if (data.active) setIsPreviewMode(false);
+        else setSelectedSeat(null);
+      } catch (e) {
+        console.error('Queue error', e);
+      }
+    };
+    heartbeat();
+    const interval = setInterval(heartbeat, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
       setQueueStatus('waiting');
-
-      // บันทึกลง Local Storage เผื่อผู้ใช้เผลอกดรีเฟรชหน้าจอ
-      localStorage.setItem(`jongtee_name_${room.id}`, studentName.trim());
-      localStorage.setItem(`jongtee_rank_${room.id}`, rank.toString());
-      localStorage.setItem(`jongtee_queue_time_${room.id}`, data.created_at);
-
-    } catch (error: any) {
-      setIsBooking(false);
-      showAlert('เกิดข้อผิดพลาดในการจอง: ' + error.message);
-    }
-  };
+      setQueueRank(null);
+    };
+  }, [needsQueue, room?.id, studentId, studentName]);
 
   const handleSeatClick = (deskLabel: string, zoneId?: string) => {
     if (viewOnly) return showAlert(`คุณจองที่นั่ง ${matched?.deskId} แล้ว ดูได้อย่างเดียว`);
@@ -388,8 +288,11 @@ function BookingContent({ roomId }: { roomId: string }) {
           showAlert('Error: ' + (data.error || 'Booking failed'));
         }
       } else {
+        // เปลี่ยนเป็นโหมดดูอย่างเดียวทันที เพื่อไม่ให้กลับเข้าคิวอีก
+        setLookup(prev => prev && { ...prev, deskId: selectedSeat });
+
         // ลบออกจากคิวเมื่อจองสำเร็จ
-        await fetch(`/api/queues?roomId=${room.id}&userName=${encodeURIComponent(studentName.trim())}`, {
+        await fetch(`/api/queues?roomId=${room.id}&studentId=${encodeURIComponent(studentId.trim())}`, {
           method: 'DELETE',
         });
 
@@ -515,10 +418,10 @@ function BookingContent({ roomId }: { roomId: string }) {
 
           <StyledConfirmButton
             onClick={confirmBooking}
-            disabled={viewOnly || showOverlay || isBooking}
+            disabled={viewOnly || queueStatus !== 'active' || isBooking}
             className="flex-1 lg:w-full shrink-0 py-3 lg:py-4 px-2 lg:px-0 text-sm lg:text-lg"
           >
-            {viewOnly ? 'คุณจองแล้ว (ดูอย่างเดียว)' : isBooking ? 'กำลังจอง...' : showOverlay ? 'ยังไม่เปิดให้จอง' : 'ยืนยันการจอง'}
+            {viewOnly ? 'คุณจองแล้ว (ดูอย่างเดียว)' : isBooking ? 'กำลังจอง...' : queueStatus !== 'active' ? 'รอคิว' : 'ยืนยันการจอง'}
           </StyledConfirmButton>
 
           <button onClick={() => router.push('/')} className="hidden lg:flex mt-4 py-3 lg:py-0 text-slate-400 text-xs font-bold uppercase tracking-widest hover:text-slate-900 transition-colors items-center justify-center gap-2 w-full">
@@ -600,7 +503,7 @@ function BookingContent({ roomId }: { roomId: string }) {
 
       {/* Overlay นับถอยหลังรอจอง */}
       <AnimatePresence>
-        {showOverlay && queueStatus !== 'active' && !bookingEnded && !viewOnly && (
+        {needsQueue && queueStatus !== 'active' && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -608,20 +511,6 @@ function BookingContent({ roomId }: { roomId: string }) {
             className={`fixed z-[60] flex flex-col items-center justify-center transition-all duration-500 ${isPreviewMode ? 'bottom-4 left-1/2 -translate-x-1/2 inset-auto w-auto rounded-2xl bg-black/90 p-4 shadow-2xl backdrop-blur-md' : 'inset-0 bg-black/85 backdrop-blur-md'}`}
           >
             <div className={`text-center flex flex-col items-center z-10 ${isPreviewMode ? 'px-2' : 'px-4 w-full'}`}>
-              {queueStatus === 'not_joined' ? (
-                <motion.div
-                  initial={{ scale: 0.9, y: 20 }}
-                  animate={{ scale: 1, y: 0 }}
-                  className="bg-white p-8 rounded-2xl max-w-sm w-full mx-auto shadow-2xl"
-                >
-                  <h2 className="text-2xl font-black text-slate-900 uppercase tracking-widest mb-2">เตรียมตัวจอง</h2>
-                  <p className="text-slate-500 text-sm mb-6">กดปุ่มเพื่อเข้าสู่ห้องรอคิว</p>
-                  <p className="p-4 rounded-xl bg-slate-100 font-bold text-center mb-4 text-slate-900 text-lg">{studentName}</p>
-                  <button onClick={joinQueue} className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-4 rounded-xl transition-colors uppercase tracking-widest shadow-lg shadow-red-600/30 hover:-translate-y-1">
-                    เข้าห้องรอคิว
-                  </button>
-                </motion.div>
-              ) : (
                 <motion.div
                   initial={{ scale: 0.95, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
@@ -667,7 +556,6 @@ function BookingContent({ roomId }: { roomId: string }) {
                     {isPreviewMode ? 'ย่อกลับไปรอคิว' : '👀 ดูแผนผังล่วงหน้า'}
                   </button>
                 </motion.div>
-              )}
             </div>
           </motion.div>
         )}

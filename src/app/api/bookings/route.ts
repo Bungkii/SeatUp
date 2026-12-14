@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql, ensureDatabaseSchema } from '@/lib/db';
 import { isAdmin, unauthorized } from '@/lib/auth';
+import { QUEUE_ACTIVE_SECONDS } from '@/lib/queue';
 
 export async function GET(req: NextRequest) {
   try {
@@ -57,6 +58,16 @@ export async function POST(req: NextRequest) {
     }
 
     // ผูกกับข้อมูลนักเรียน: ถ้ามีทะเบียนนักเรียน ต้องมีรหัสนี้อยู่ในทะเบียน และใช้ชื่อจากทะเบียน
+    // ต้องถึงคิวก่อนจึงจองได้
+    const turn = await sql`
+      SELECT 1 FROM room_queues
+      WHERE room_id = ${room_id} AND student_id = ${student_id}
+        AND admitted_at > NOW() - make_interval(secs => ${QUEUE_ACTIVE_SECONDS})
+    `;
+    if (turn.length === 0) {
+      return NextResponse.json({ error: 'ยังไม่ถึงคิวของคุณ หรือหมดเวลาจองแล้ว กรุณารอคิวใหม่' }, { status: 403 });
+    }
+
     // โต๊ะที่แอดมินล็อกว่าจองแล้ว หรือเป็นสิ่งของ จองไม่ได้
     const layoutRows = await sql`SELECT layout_config FROM rooms WHERE id = ${room_id}`;
     const desk = (layoutRows[0]?.layout_config || []).find((d: any) => d.label === desk_id);

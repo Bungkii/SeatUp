@@ -77,6 +77,14 @@ export async function ensureDatabaseSchema() {
       );
     `;
 
+    await sql`ALTER TABLE room_queues ADD COLUMN IF NOT EXISTS student_id TEXT`;
+    await sql`ALTER TABLE room_queues ADD COLUMN IF NOT EXISTS last_seen TIMESTAMPTZ DEFAULT NOW()`;
+    await sql`ALTER TABLE room_queues ADD COLUMN IF NOT EXISTS admitted_at TIMESTAMPTZ`;
+    await sql`
+      CREATE UNIQUE INDEX IF NOT EXISTS unique_queue_student
+      ON room_queues (room_id, student_id) WHERE student_id IS NOT NULL
+    `;
+
     await sql`
       CREATE TABLE IF NOT EXISTS feedbacks (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
