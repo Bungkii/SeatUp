@@ -314,29 +314,73 @@ export default function ClassroomCanvas({
         label: 'ทางเข้า (ENTRANCE)', isLocked: true, isObject: true,
       });
     };
+    // แนวลึกของตัวยู/โรงละคร: หมุนผังให้เวทีอยู่ด้านซ้าย ที่นั่งหันเข้าทางซ้าย
+    // สลับแกนโดยปรับสัดส่วนตามขนาดโต๊ะ (80x60) เพื่อไม่ให้ที่นั่งทับกัน
+    const rotateToDepth = () => {
+      const seats = newDesks.filter((d: any) => !d.isObject);
+      const moved = seats.map((d: any) => ({
+        ...d,
+        x: (d.y + deskHeight / 2) * (deskWidth / deskHeight) - deskWidth / 2,
+        y: (d.x + deskWidth / 2) * (deskHeight / deskWidth) - deskHeight / 2,
+      }));
+      const minX = Math.min(...moved.map((d: any) => d.x));
+      const minY = Math.min(...moved.map((d: any) => d.y));
+      const startLeft = autoLayoutConfig.showStage ? 160 : 60;
+      newDesks.length = 0;
+      moved.forEach((d: any) => newDesks.push({ ...d, x: snap20(d.x - minX + startLeft), y: snap20(d.y - minY + 60) }));
+      const right = Math.max(...newDesks.map((d: any) => d.x + deskWidth));
+      const bottom = Math.max(...newDesks.map((d: any) => d.y + deskHeight));
+      const middle = (60 + bottom) / 2;
+      if (autoLayoutConfig.showStage) {
+        newDesks.push({ id: `STAGE_${Date.now()}`, x: 40, y: snap20(middle - 150), width: 80, height: 300, label: 'เวที', isLocked: true, isObject: true });
+      }
+      if (autoLayoutConfig.showEntrance) {
+        newDesks.push({ id: `ENTRANCE_${Date.now()}`, x: snap20(right + 40), y: snap20(middle - 100), width: 80, height: 200, label: 'ทางเข้า', isLocked: true, isObject: true });
+      }
+    };
     const clampInt = (v: number, min: number, max: number) => Math.min(max, Math.max(min, Math.floor(v) || min));
     const topY = autoLayoutConfig.showStage ? 160 : 60;
 
     if (deskType === 'long_table') {
       const tables = clampInt(autoLayoutConfig.tableCount, 1, 30);
       const perSide = clampInt(autoLayoutConfig.seatsPerTable, 1, 30);
-      const tableW = perSide * deskWidth;
-      const left = Math.max(60, snap20((dimensions.width - tableW) / 2));
-      const tableH = 40;
-      const pitch = deskHeight + tableH + deskHeight + spacingY;
-      addStage(left + tableW / 2);
+      const deep = layoutDirection === 'vertical'; // แนวลึก: โต๊ะยาวจากหน้าห้องไปหลังห้อง วางเรียงข้างกัน
+      const tableThick = 40;
+      const length = perSide * (deep ? deskHeight : deskWidth);
+      const thickness = (deep ? deskWidth : deskHeight) * 2 + tableThick;
+      const pitch = thickness + (deep ? spacingX : spacingY);
+      const totalW = deep ? tables * pitch - spacingX : length;
+      const left = Math.max(60, snap20((dimensions.width - totalW) / 2));
+      addStage(left + totalW / 2);
       for (let t = 0; t < tables; t++) {
         const name = tableName(t);
-        const y0 = topY + t * pitch;
+        const origin = (deep ? left : topY) + t * pitch;
+        const seat = (no: number, along: number, across: number) => {
+          newDesks.push({
+            id: `T_${name}${no}_${Date.now()}`,
+            x: deep ? origin + across : left + along,
+            y: deep ? topY + along : origin + across,
+            label: `${name}${no}`, isLocked: false, isObject: false,
+          });
+        };
+        const seatDepth = deep ? deskWidth : deskHeight;
         for (let j = 0; j < perSide; j++) {
-          newDesks.push({ id: `T_${name}${j + 1}_${Date.now()}`, x: left + j * deskWidth, y: y0, label: `${name}${j + 1}`, isLocked: false, isObject: false });
-          newDesks.push({ id: `T_${name}${perSide + j + 1}_${Date.now()}`, x: left + j * deskWidth, y: y0 + deskHeight + tableH, label: `${name}${perSide + j + 1}`, isLocked: false, isObject: false });
+          const along = j * (deep ? deskHeight : deskWidth);
+          seat(j + 1, along, 0);
+          seat(perSide + j + 1, along, seatDepth + tableThick);
         }
         if (autoLayoutConfig.showCenterTable) {
-          newDesks.push({ id: `CENTER_${name}_${Date.now()}`, x: left, y: y0 + deskHeight, width: tableW, height: tableH, label: `โต๊ะยาว ${name}`, isLocked: true, isObject: true });
+          newDesks.push({
+            id: `CENTER_${name}_${Date.now()}`,
+            x: deep ? origin + seatDepth : left,
+            y: deep ? topY : origin + seatDepth,
+            width: deep ? tableThick : length,
+            height: deep ? length : tableThick,
+            label: `โต๊ะยาว ${name}`, isLocked: true, isObject: true,
+          });
         }
       }
-      addEntrance(left + tableW / 2);
+      addEntrance(left + totalW / 2);
     }
 
     if (deskType === 'u_shape') {
@@ -353,7 +397,8 @@ export default function ClassroomCanvas({
       for (let r = 0; r < n; r++) seat(left, topY + r * deskHeight);                       // แขนซ้าย
       for (let col = 0; col < cols; col++) seat(left + col * deskWidth, topY + n * deskHeight); // ฐาน
       for (let r = n - 1; r >= 0; r--) seat(left + (cols - 1) * deskWidth, topY + r * deskHeight); // แขนขวา
-      addEntrance(left + totalW / 2);
+      if (layoutDirection === 'vertical') rotateToDepth();
+      else addEntrance(left + totalW / 2);
     }
 
     if (deskType === 'theater') {
@@ -386,7 +431,8 @@ export default function ClassroomCanvas({
           newDesks.push({ id: `T_${name}${j + 1}_${Date.now()}`, x, y, label: `${name}${j + 1}`, isLocked: false, isObject: false });
         }
       }
-      addEntrance(cx);
+      if (layoutDirection === 'vertical') rotateToDepth();
+      else addEntrance(cx);
     }
 
     if (deskType === 'gala') {
@@ -400,7 +446,8 @@ export default function ClassroomCanvas({
       const pitchX = 2 * groupRadius + deskWidth + spacingX;
       const pitchY = 2 * groupRadius + deskHeight + spacingY;
 
-      const cols = Math.min(tableCount, perRow);
+      const deep = layoutDirection === 'vertical'; // แนวลึก: เรียงลงมาให้ครบแถวตั้งก่อนแล้วค่อยขึ้นแถวถัดไป
+      const cols = deep ? Math.ceil(tableCount / perRow) : Math.min(tableCount, perRow);
       const totalWidthGala = cols * pitchX - spacingX;
       const left = Math.max(60, Math.round((dimensions.width - totalWidthGala) / 2 / 20) * 20);
       const firstCenterX = left + groupRadius + deskWidth / 2;
@@ -420,8 +467,8 @@ export default function ClassroomCanvas({
       }
 
       for (let g = 0; g < tableCount; g++) {
-        const col = g % perRow;
-        const row = Math.floor(g / perRow);
+        const col = deep ? Math.floor(g / perRow) : g % perRow;
+        const row = deep ? g % perRow : Math.floor(g / perRow);
         const centerX = firstCenterX + col * pitchX;
         const centerY = firstCenterY + row * pitchY;
         const name = tableName(g);
@@ -462,7 +509,7 @@ export default function ClassroomCanvas({
       }
 
       if (autoLayoutConfig.showEntrance) {
-        const lastRow = Math.floor((tableCount - 1) / perRow);
+        const lastRow = deep ? Math.min(tableCount, perRow) - 1 : Math.floor((tableCount - 1) / perRow);
         newDesks.push({
           id: `ENTRANCE_${stamp}`,
           x: Math.round((left + totalWidthGala / 2 - 100) / 20) * 20,
@@ -916,11 +963,22 @@ export default function ClassroomCanvas({
                     </div>
                     {autoLayoutConfig.deskType === 'gala' && (
                       <div>
-                        <label className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1 block">โต๊ะ/แถว</label>
+                        <label className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1 block">{autoLayoutConfig.layoutDirection === 'vertical' ? 'โต๊ะ/แถวลึก' : 'โต๊ะ/แถว'}</label>
                         <input type="number" min={1} max={12} value={autoLayoutConfig.tablesPerRow} onChange={(e) => setAutoLayoutConfig({...autoLayoutConfig, tablesPerRow: parseInt(e.target.value) || 0})} className="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:border-slate-900 font-bold text-slate-800 transition-colors" />
                       </div>
                     )}
                   </div>
+                    <div>
+                      <label className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1 block">ทิศทางการเรียงโต๊ะ</label>
+                      <select
+                        value={autoLayoutConfig.layoutDirection}
+                        onChange={(e) => setAutoLayoutConfig({...autoLayoutConfig, layoutDirection: e.target.value as 'horizontal' | 'vertical'})}
+                        className="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:border-slate-900 font-bold text-slate-800 transition-colors bg-white"
+                      >
+                        <option value="horizontal">แนวยาว (ซ้ายไปขวา)</option>
+                        <option value="vertical">แนวลึก (บนลงล่าง)</option>
+                      </select>
+                    </div>
                   {(autoLayoutConfig.deskType === 'gala' || autoLayoutConfig.deskType === 'long_table') && (
                     <div>
                       <label className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1 block">ระยะห่างระหว่างโต๊ะ</label>
