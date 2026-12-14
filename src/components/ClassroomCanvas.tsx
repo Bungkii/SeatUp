@@ -608,6 +608,7 @@ export default function ClassroomCanvas({
         x={stagePos.x}
         y={stagePos.y}
         draggable={true} // อนุญาตให้ลากกระดานได้
+        dragDistance={10} // นิ้วขยับเล็กน้อยยังนับเป็นการแตะ ไม่ใช่การลากกระดาน
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}

@@ -33,6 +33,10 @@ function sessionToken(roomId: string, passwordHash: string) {
   return createHmac('sha256', passwordHash).update(`admin:${roomId}`).digest('hex');
 }
 
+// ห้องที่ยังไม่เคยตั้งรหัส ใช้รหัสเริ่มต้นนี้
+export const DEFAULT_ADMIN_PASSWORD = 'ADMIN';
+export const sessionKey = (passwordHash: string | null) => passwordHash || `unset:${DEFAULT_ADMIN_PASSWORD}`;
+
 const cookieName = (roomId: string) => `jt_admin_${roomId}`;
 
 export function setAdminCookie(res: NextResponse, roomId: string, passwordHash: string) {
@@ -47,9 +51,9 @@ export function setAdminCookie(res: NextResponse, roomId: string, passwordHash: 
 
 export async function isAdmin(req: NextRequest, roomId: string) {
   const [room] = await sql`SELECT id, admin_password_hash FROM rooms WHERE id = ${roomId}`;
-  if (!room?.admin_password_hash) return false;
+  if (!room) return false;
   const token = req.cookies.get(cookieName(room.id))?.value;
-  return !!token && safeEqual(token, sessionToken(room.id, room.admin_password_hash));
+  return !!token && safeEqual(token, sessionToken(room.id, sessionKey(room.admin_password_hash)));
 }
 
 export const unauthorized = () =>

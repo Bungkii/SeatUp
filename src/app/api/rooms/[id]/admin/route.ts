@@ -1,24 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql, ensureDatabaseSchema } from '@/lib/db';
-import { hashPassword, isValidPassword, MIN_PASSWORD_LENGTH, setAdminCookie, verifyPassword } from '@/lib/auth';
+import { DEFAULT_ADMIN_PASSWORD, hashPassword, isAdmin, isValidPassword, MIN_PASSWORD_LENGTH, sessionKey, setAdminCookie, unauthorized, verifyPassword } from '@/lib/auth';
 
-// บอกว่าห้องนี้ตั้งรหัสจัดการแล้วหรือยัง
-export async function GET(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    await ensureDatabaseSchema();
-    const { id } = await params;
-    const [room] = await sql`SELECT admin_password_hash FROM rooms WHERE id = ${id}`;
-    if (!room) return NextResponse.json({ error: 'ไม่พบห้องนี้' }, { status: 404 });
-    return NextResponse.json({ hasPassword: !!room.admin_password_hash });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Error checking admin' }, { status: 500 });
-  }
-}
-
-// เข้าสู่ระบบจัดการ (ห้องที่ยังไม่มีรหัส จะตั้งรหัสจากครั้งแรกนี้)
+// เข้าสู่ระบบจัดการ (ห้องที่ยังไม่ตั้งรหัส ใช้ ADMIN)
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -30,29 +14,43 @@ export async function POST(
     const [room] = await sql`SELECT id, admin_password_hash FROM rooms WHERE id = ${id}`;
     if (!room) return NextResponse.json({ error: 'ไม่พบห้องนี้' }, { status: 404 });
 
-    let hash: string = room.admin_password_hash;
-    if (!hash) {
-      if (!isValidPassword(password)) {
-        return NextResponse.json({ error: `รหัสผ่านต้องมีอย่างน้อย ${MIN_PASSWORD_LENGTH} ตัวอักษร` }, { status: 400 });
-      }
-      hash = hashPassword(password);
-      const updated = await sql`
-        UPDATE rooms SET admin_password_hash = ${hash}
-        WHERE id = ${id} AND admin_password_hash IS NULL
-        RETURNING id
-      `;
-      if (updated.length === 0) {
-        return NextResponse.json({ error: 'ห้องนี้ถูกตั้งรหัสไปแล้ว กรุณาลองใหม่' }, { status: 409 });
-      }
-    } else if (typeof password !== 'string' || !verifyPassword(password, hash)) {
+    const hash: string | null = room.admin_password_hash;
+    const ok = typeof password === 'string' && (hash
+      ? verifyPassword(password, hash)
+      : password.toUpperCase() === DEFAULT_ADMIN_PASSWORD);
+    if (!ok) {
       await new Promise((r) => setTimeout(r, 800)); // หน่วงการเดารหัส
       return NextResponse.json({ error: 'รหัสผ่านไม่ถูกต้อง' }, { status: 401 });
     }
 
     const res = NextResponse.json({ success: true });
-    setAdminCookie(res, room.id, hash);
+    setAdminCookie(res, room.id, sessionKey(hash));
     return res;
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Error signing in' }, { status: 500 });
+  }
+}
+
+// ตั้ง / เปลี่ยนรหัสจัดการ (ต้องเข้าสู่ระบบอยู่)
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    await ensureDatabaseSchema();
+    const { id } = await params;
+    if (!(await isAdmin(req, id))) return unauthorized();
+    const { password } = await req.json();
+    if (!isValidPassword(password) || password.toUpperCase() === DEFAULT_ADMIN_PASSWORD) {
+      return NextResponse.json({ error: `รหัสผ่านต้องมีอย่างน้อย ${MIN_PASSWORD_LENGTH} ตัวอักษร` }, { status: 400 });
+    }
+    const hash = hashPassword(password);
+    await sql`UPDATE rooms SET admin_password_hash = ${hash} WHERE id = ${id}`;
+
+    const res = NextResponse.json({ success: true });
+    setAdminCookie(res, id, hash);
+    return res;
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message || 'Error changing password' }, { status: 500 });
   }
 }

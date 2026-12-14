@@ -244,6 +244,7 @@ function BookingContent({ roomId }: { roomId: string }) {
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [confirmedBooking, setConfirmedBooking] = useState<{ deskId: string; userName: string; roomName: string; time: string } | null>(null);
   const [isBooking, setIsBooking] = useState(false);
+  const [proofImage, setProofImage] = useState<string | null>(null);
 
   const confirmBooking = async () => {
     if (!studentName.trim()) return showAlert('กรุณากรอกชื่อก่อนครับ');
@@ -320,15 +321,20 @@ function BookingContent({ roomId }: { roomId: string }) {
     const element = document.getElementById('booking-confirmation-card');
     if (!element) return;
     try {
-      const html2canvas = (await import('html2canvas')).default;
+      const html2canvas = (await import('html2canvas-pro')).default;
       const canvas = await html2canvas(element);
       const image = canvas.toDataURL('image/png');
-      const link = document.createElement('a');
-      link.href = image;
-      link.download = `booking-${selectedSeat || 'ticket'}.png`;
-      link.click();
+      // เบราว์เซอร์ในแอป LINE ดาวน์โหลดไฟล์ไม่ได้ จึงแสดงรูปให้กดค้างเพื่อบันทึก
+      setProofImage(image);
+      if (!/\bLine\//i.test(navigator.userAgent)) {
+        const link = document.createElement('a');
+        link.href = image;
+        link.download = `booking-${confirmedBooking?.deskId || 'ticket'}.png`;
+        link.click();
+      }
     } catch (e) {
       console.error('Failed to generate image', e);
+      showAlert('สร้างภาพไม่สำเร็จ กรุณาแคปหน้าจอแทน');
     }
   };
 
@@ -338,7 +344,7 @@ function BookingContent({ roomId }: { roomId: string }) {
     <div className="h-[100dvh] bg-slate-50 text-slate-900 flex flex-col lg:flex-row overflow-hidden font-sans relative">
 
       {/* 1. ส่วนแผนผัง (ซ้าย) */}
-      <div className="flex-1 relative p-0 lg:p-10 flex flex-col items-center w-full min-h-0 pb-24 lg:pb-10">
+      <div className="flex-1 min-w-0 relative p-0 lg:p-10 flex flex-col items-center w-full min-h-0 pb-24 lg:pb-10">
         <div className="w-full max-w-4xl flex flex-col items-center mb-2 lg:mb-12 mt-2 lg:mt-0 px-4 shrink-0">
           <div className="w-full h-2 bg-slate-300 rounded-full mb-2" />
           <span className="text-xs lg:text-sm font-bold tracking-widest text-slate-400">หน้าห้อง (กระดาน)</span>
@@ -369,14 +375,14 @@ function BookingContent({ roomId }: { roomId: string }) {
           <span className="relative z-10">BOOKING SUMMARY</span>
         </div>
 
-        <div className="p-3 lg:p-6 flex-grow flex flex-row lg:flex-col items-center lg:items-start justify-between lg:justify-start gap-3 lg:gap-0 relative z-30">
+        <div className="p-3 lg:p-6 flex-grow flex flex-row flex-wrap lg:flex-nowrap lg:flex-col items-center lg:items-start justify-between lg:justify-start gap-3 lg:gap-0 relative z-30">
 
           {/* ปุ่ม Back สำหรับมือถือ */}
-          <button onClick={() => router.push('/')} className="lg:hidden flex items-center justify-center p-3 text-slate-400 hover:text-slate-900 transition-colors bg-slate-100 rounded-lg shrink-0">
+          <button onClick={() => router.push('/')} className="order-2 lg:order-none lg:hidden flex items-center justify-center p-3 text-slate-400 hover:text-slate-900 transition-colors bg-slate-100 rounded-lg shrink-0">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
           </button>
 
-          <div className="flex flex-row lg:flex-col items-center lg:items-stretch lg:mb-8 lg:space-y-4 shrink-0 lg:w-full gap-2 lg:gap-0">
+          <div className="order-1 lg:order-none w-full grid grid-cols-[minmax(0,1fr)_minmax(0,6.5rem)_3.5rem] items-end lg:flex lg:flex-col lg:items-stretch lg:mb-8 lg:space-y-4 shrink-0 gap-2 lg:gap-0">
             <div className="hidden lg:flex justify-between border-b pb-2">
               <span className="text-slate-400">ห้องเรียน</span>
               <span className="font-bold text-slate-900">{room?.name || 'กำลังโหลด...'}</span>
@@ -419,7 +425,7 @@ function BookingContent({ roomId }: { roomId: string }) {
           <StyledConfirmButton
             onClick={confirmBooking}
             disabled={viewOnly || queueStatus !== 'active' || isBooking}
-            className="flex-1 lg:w-full shrink-0 py-3 lg:py-4 px-2 lg:px-0 text-sm lg:text-lg"
+            className="order-3 lg:order-none flex-1 lg:w-full lg:flex-none shrink-0 py-3 lg:py-4 px-2 lg:px-0 text-sm lg:text-lg"
           >
             {viewOnly ? 'คุณจองแล้ว (ดูอย่างเดียว)' : isBooking ? 'กำลังจอง...' : queueStatus !== 'active' ? 'รอคิว' : 'ยืนยันการจอง'}
           </StyledConfirmButton>
@@ -607,6 +613,15 @@ function BookingContent({ roomId }: { roomId: string }) {
         )}
       </AnimatePresence>
 
+      {/* รูปหลักฐาน: กดค้างเพื่อบันทึกลงเครื่อง */}
+      {proofImage && (
+        <div className="fixed inset-0 z-[110] flex flex-col items-center gap-3 overflow-y-auto bg-black/95 p-4">
+          <p className="text-white font-bold text-center">กดค้างที่รูปแล้วเลือก &quot;บันทึกรูปภาพ&quot;</p>
+          <img src={proofImage} alt="หลักฐานการจอง" className="w-full max-w-sm rounded-2xl" />
+          <button onClick={() => setProofImage(null)} className="bg-white text-slate-900 px-8 py-3 rounded-xl font-bold">ปิด</button>
+        </div>
+      )}
+
       {/* ===== BOOKING CONFIRMATION MODAL ===== */}
       <AnimatePresence>
         {showConfirmation && confirmedBooking && (
@@ -614,7 +629,7 @@ function BookingContent({ roomId }: { roomId: string }) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
+            className="fixed inset-0 z-[100] flex overflow-y-auto bg-black/80 backdrop-blur-md p-4"
           >
             <motion.div
               initial={{ scale: 0.9, opacity: 0, y: 20 }}
@@ -622,7 +637,7 @@ function BookingContent({ roomId }: { roomId: string }) {
               exit={{ scale: 0.9, opacity: 0, y: 20 }}
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
               id="booking-confirmation-card"
-              className="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden"
+              className="m-auto bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden"
             >
               {/* Header สีเขียว */}
               <div className="bg-gradient-to-br from-emerald-500 to-teal-600 p-8 text-center relative overflow-hidden">

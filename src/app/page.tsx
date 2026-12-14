@@ -21,8 +21,6 @@ function PageContent() {
   const [studentNameForJoin, setStudentNameForJoin] = useState('');
   const [manageCode, setManageCode] = useState('');
   const [managePassword, setManagePassword] = useState('');
-  const [manageConfirm, setManageConfirm] = useState('');
-  const [needsSetup, setNeedsSetup] = useState(false); // ห้องเก่าที่ยังไม่เคยตั้งรหัส
   const { showAlert } = useDialog();
   const [showDonation, setShowDonation] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
@@ -58,16 +56,7 @@ function PageContent() {
       const room = await res.json();
       if (!res.ok || !room) return showAlert('ไม่พบรหัสห้องนี้ครับ');
 
-      const statusRes = await fetch(`/api/rooms/${room.id}/admin`);
-      const status = await statusRes.json();
-      if (!statusRes.ok) throw new Error(status.error);
-
-      if (!status.hasPassword && !needsSetup) {
-        setNeedsSetup(true);
-        return showAlert('ห้องนี้ยังไม่มีรหัสจัดการ กรุณาตั้งรหัสใหม่แล้วกดอีกครั้ง');
-      }
-      if (!managePassword) return showAlert('กรุณากรอกรหัสผ่าน');
-      if (!status.hasPassword && managePassword !== manageConfirm) return showAlert('รหัสผ่านทั้งสองช่องไม่ตรงกัน');
+      if (!managePassword) return showAlert('กรุณากรอกรหัสผ่าน (ห้องที่ยังไม่เคยตั้ง ใช้ ADMIN)');
 
       const loginRes = await fetch(`/api/rooms/${room.id}/admin`, {
         method: 'POST',
@@ -78,8 +67,6 @@ function PageContent() {
       if (!loginRes.ok) return showAlert(login.error || 'เข้าสู่ระบบไม่สำเร็จ');
 
       setManagePassword('');
-      setManageConfirm('');
-      setNeedsSetup(false);
       setEditingRoom(room);
       setView('editor');
     } catch (e) {
@@ -278,36 +265,27 @@ function PageContent() {
                 type="text" 
                 maxLength={6}
                 value={manageCode}
-                onChange={(e) => { setManageCode(e.target.value.toUpperCase()); setNeedsSetup(false); }}
+                onChange={(e) => setManageCode(e.target.value.toUpperCase())}
                 className="w-full text-center text-3xl md:text-4xl font-mono py-4 rounded-xl border-2 border-slate-200 focus:border-slate-900 focus:ring-4 focus:ring-slate-900/10 shadow-inner outline-none transition-all mb-4 uppercase text-slate-900 tracking-wider"
                 placeholder="XXXXXX"
               />
               <input
                 type="password"
-                autoComplete={needsSetup ? 'new-password' : 'current-password'}
+                autoComplete="current-password"
                 value={managePassword}
                 onChange={(e) => setManagePassword(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') handleManageLogin(); }}
-                placeholder={needsSetup ? 'ตั้งรหัสใหม่ (อย่างน้อย 6 ตัว)' : 'รหัสจัดการห้อง'}
+                placeholder="รหัสจัดการห้อง"
                 className="w-full text-center p-4 mb-4 rounded-xl border-2 border-slate-200 focus:border-slate-900 focus:ring-4 focus:ring-slate-900/10 shadow-inner outline-none text-slate-900 font-bold text-lg"
               />
-              {needsSetup && (
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  value={manageConfirm}
-                  onChange={(e) => setManageConfirm(e.target.value)}
-                  placeholder="ยืนยันรหัสอีกครั้ง"
-                  className="w-full text-center p-4 mb-4 rounded-xl border-2 border-slate-200 focus:border-slate-900 focus:ring-4 focus:ring-slate-900/10 shadow-inner outline-none text-slate-900 font-bold text-lg"
-                />
-              )}
+              <p className="text-slate-400 text-xs mb-4">ห้องที่ยังไม่เคยตั้งรหัส ใช้ ADMIN</p>
               <motion.button 
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={handleManageLogin}
                 className="w-full bg-slate-900 hover:bg-slate-800 text-white py-4 rounded-xl font-bold text-lg uppercase transition-colors shadow-lg"
               >
-                {needsSetup ? 'ตั้งรหัสและเข้าสู่ระบบ' : 'เข้าสู่ระบบจัดการ'}
+                เข้าสู่ระบบจัดการ
               </motion.button>
             </motion.div>
           )}

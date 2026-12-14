@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 
 import StudentImport from '@/components/StudentImport';
+import ChangePassword from '@/components/ChangePassword';
 
 const ClassroomCanvas = dynamic(() => import('@/components/ClassroomCanvas'), { ssr: false });
 
@@ -399,6 +400,8 @@ export default function RoomEditor({ room, onDataChange, onGoHome }: { room: any
               {zonePanel}
 
               <StudentImport roomId={room.id} />
+
+              <ChangePassword roomId={room.id} />
 
               {bookings.length === 0 ? (
                 <div className="bg-slate-50 rounded-2xl p-10 text-center text-slate-400 font-bold mt-4">ยังไม่มีผู้จองที่นั่งในขณะนี้</div>
