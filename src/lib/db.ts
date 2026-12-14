@@ -38,6 +38,24 @@ export async function ensureDatabaseSchema() {
     `;
 
     await sql`
+      CREATE TABLE IF NOT EXISTS students (
+          room_id UUID NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+          student_id TEXT NOT NULL,
+          full_name TEXT NOT NULL,
+          class_name TEXT,
+          note TEXT,
+          created_at TIMESTAMPTZ DEFAULT NOW(),
+          PRIMARY KEY (room_id, student_id)
+      );
+    `;
+
+    await sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS student_id TEXT`;
+    await sql`
+      CREATE UNIQUE INDEX IF NOT EXISTS unique_room_student
+      ON bookings (room_id, student_id) WHERE student_id IS NOT NULL
+    `;
+
+    await sql`
       CREATE TABLE IF NOT EXISTS room_zones (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
           room_id UUID REFERENCES rooms(id) ON DELETE CASCADE,

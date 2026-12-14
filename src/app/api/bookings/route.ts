@@ -11,12 +11,25 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'roomId parameter is required' }, { status: 400 });
     }
 
-    const rows = await sql`
-      SELECT id, room_id, desk_id, user_name, created_at, confirmation_name 
-      FROM bookings 
-      WHERE room_id = ${roomId} 
-      ORDER BY created_at DESC
-    `;
+    // detail=1 (หน้าแอดมิน) แนบรหัสนักเรียนและข้อมูลนักเรียน
+    // หน้าผู้จองทั่วไปจะไม่ได้รับรหัสนักเรียน เพื่อไม่ให้ข้อมูลส่วนตัวรั่ว
+    const detail = searchParams.get('detail') === '1';
+
+    const rows = detail
+      ? await sql`
+          SELECT b.id, b.room_id, b.desk_id, b.user_name, b.created_at, b.confirmation_name,
+                 b.student_id, s.full_name AS student_full_name, s.class_name AS student_class
+          FROM bookings b
+          LEFT JOIN students s ON s.room_id = b.room_id AND s.student_id = b.student_id
+          WHERE b.room_id = ${roomId}
+          ORDER BY b.created_at DESC
+        `
+      : await sql`
+          SELECT id, room_id, desk_id, user_name, created_at, confirmation_name
+          FROM bookings
+          WHERE room_id = ${roomId}
+          ORDER BY created_at DESC
+        `;
 
     return NextResponse.json(rows);
   } catch (error: any) {
@@ -28,17 +41,33 @@ export async function POST(req: NextRequest) {
   try {
     await ensureDatabaseSchema();
     const body = await req.json();
-    const { room_id, desk_id, user_name } = body;
+    const { room_id, desk_id } = body;
+    let user_name: string = body.user_name;
+    const student_id: string = String(body.student_id || '').trim();
 
     if (!room_id || !desk_id || !user_name) {
       return NextResponse.json({ error: 'room_id, desk_id, and user_name are required' }, { status: 400 });
     }
+    if (!student_id) {
+      return NextResponse.json({ error: 'กรุณากรอกรหัสประจำตัว' }, { status: 400 });
+    }
 
-    // Check if user already booked in this room
+    // ผูกกับข้อมูลนักเรียน: ถ้ามีทะเบียนนักเรียน ต้องมีรหัสนี้อยู่ในทะเบียน และใช้ชื่อจากทะเบียน
+    // ทะเบียนแยกตามห้อง: แต่ละห้องเพิ่มรายชื่อของตัวเอง ห้องที่ไม่มีทะเบียนก็จองได้ตามปกติ
+    const registry = await sql`SELECT 1 FROM students WHERE room_id = ${room_id} LIMIT 1`;
+    if (registry.length > 0) {
+      const found = await sql`SELECT full_name FROM students WHERE room_id = ${room_id} AND student_id = ${student_id}`;
+      if (found.length === 0) {
+        return NextResponse.json({ error: 'ไม่พบรหัสประจำตัวนี้ในระบบ กรุณาตรวจสอบอีกครั้ง' }, { status: 404 });
+      }
+      user_name = found[0].full_name;
+    }
+
+    // Check if user already booked in this room (ทั้งตามรหัสประจำตัวและชื่อ)
     const existingUserBookings = await sql`
       SELECT id FROM bookings 
       WHERE room_id = ${room_id} 
-      AND LOWER(TRIM(user_name)) = LOWER(TRIM(${user_name}))
+      AND (student_id = ${student_id} OR LOWER(TRIM(user_name)) = LOWER(TRIM(${user_name})))
     `;
 
     if (existingUserBookings.length > 0) {
@@ -56,8 +85,8 @@ export async function POST(req: NextRequest) {
     }
 
     const rows = await sql`
-      INSERT INTO bookings (room_id, desk_id, user_name)
-      VALUES (${room_id}, ${desk_id}, ${user_name})
+      INSERT INTO bookings (room_id, desk_id, user_name, student_id)
+      VALUES (${room_id}, ${desk_id}, ${user_name}, ${student_id})
       RETURNING *
     `;
 

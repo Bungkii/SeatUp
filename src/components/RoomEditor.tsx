@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 
+import StudentImport from '@/components/StudentImport';
+
 const ClassroomCanvas = dynamic(() => import('@/components/ClassroomCanvas'), { ssr: false });
 
 export default function RoomEditor({ room, onDataChange, onGoHome }: { room: any, onDataChange: () => Promise<void>, onGoHome?: () => void }) {
@@ -24,7 +26,7 @@ export default function RoomEditor({ room, onDataChange, onGoHome }: { room: any
   // 1. ฟังก์ชันดึงข้อมูลผู้จอง
   const fetchBookings = async () => {
     try {
-      const res = await fetch(`/api/bookings?roomId=${room.id}`);
+      const res = await fetch(`/api/bookings?roomId=${room.id}&detail=1`);
       if (res.ok) {
         const data = await res.json();
         setBookings(data || []);
@@ -144,13 +146,16 @@ export default function RoomEditor({ room, onDataChange, onGoHome }: { room: any
       return;
     }
 
-    const headers = ['ลำดับ', 'โต๊ะ', 'ชื่อผู้จอง', 'วันที่จอง'];
+    const headers = ['ลำดับ', 'โต๊ะ', 'รหัสประจำตัว', 'ชื่อผู้จอง', 'ชั้น/ห้อง', 'วันที่จอง'];
+    const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const csvRows = [headers.join(',')];
 
     bookings.forEach((b, index) => {
       const date = new Date(b.created_at).toLocaleString('th-TH');
-      const name = `"${b.user_name.replace(/"/g, '""')}"`;
-      csvRows.push(`${index + 1},${b.desk_id},${name},"${date}"`);
+      const name = b.student_full_name || b.user_name;
+      // ใส่ ="..." เพื่อให้ Excel ไม่ตัดเลข 0 นำหน้าของรหัสประจำตัว
+      const sid = b.student_id ? `="${String(b.student_id).replace(/"/g, '')}"` : '';
+      csvRows.push([index + 1, esc(b.desk_id), sid, esc(name), esc(b.student_class), esc(date)].join(','));
     });
 
     const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + csvRows.join('\n');
@@ -392,6 +397,8 @@ export default function RoomEditor({ room, onDataChange, onGoHome }: { room: any
               </div>
       
               {zonePanel}
+
+              <StudentImport roomId={room.id} />
 
               {bookings.length === 0 ? (
                 <div className="bg-slate-50 rounded-2xl p-10 text-center text-slate-400 font-bold mt-4">ยังไม่มีผู้จองที่นั่งในขณะนี้</div>

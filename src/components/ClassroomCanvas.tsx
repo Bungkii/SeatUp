@@ -709,8 +709,43 @@ export default function ClassroomCanvas({
                 Cancel
               </button>
               <button
-                onClick={() => {
-                  const newDesks = desks.map((d: any) => d.id === editingDesk.id ? editingDesk : d);
+                onClick={async () => {
+                  const original = desks.find((d: any) => d.id === editingDesk.id);
+                  const label = String(editingDesk.label || '').trim();
+                  const w = editingDesk.width || deskWidth;
+                  const h = editingDesk.height || deskHeight;
+
+                  // ปิดช่องโหว่: ตรวจสอบค่าที่แก้ไขก่อนบันทึก
+                  if (!label) return showAlert('กรุณาระบุชื่อโต๊ะ / สิ่งของ');
+                  if (w < 40 || w > 400 || h < 40 || h > 400) {
+                    return showAlert('ขนาดต้องอยู่ระหว่าง 40 - 400');
+                  }
+                  // ชื่อโต๊ะซ้ำกันไม่ได้ (การจองอ้างอิงด้วยชื่อ จะทำให้จองข้อมูลปนกัน)
+                  if (desks.some((d: any) => d.id !== editingDesk.id && String(d.label).trim() === label)) {
+                    return showAlert(`ชื่อ "${label}" ซ้ำกับโต๊ะอื่นในผัง`);
+                  }
+                  // โต๊ะที่มีคนจองแล้ว ห้ามเปลี่ยนชื่อหรือเปลี่ยนเป็นสิ่งของ
+                  const hasBooking = original && bookings.some(b => b.desk_id === original.label);
+                  if (hasBooking && (label !== original.label || editingDesk.isObject)) {
+                    return showAlert('โต๊ะนี้มีผู้จองแล้ว ไม่สามารถเปลี่ยนชื่อหรือเปลี่ยนเป็นสิ่งของได้ (ลบการจองก่อน)');
+                  }
+                  // ห้ามขยายขนาดจนซ้อนทับโต๊ะอื่น
+                  const margin = 10;
+                  const overlap = desks.some((d: any) => {
+                    if (d.id === editingDesk.id) return false;
+                    const dW = d.width || deskWidth;
+                    const dH = d.height || deskHeight;
+                    return (
+                      editingDesk.x + margin < d.x + dW - margin &&
+                      editingDesk.x + w - margin > d.x + margin &&
+                      editingDesk.y + margin < d.y + dH - margin &&
+                      editingDesk.y + h - margin > d.y + margin
+                    );
+                  });
+                  if (overlap) return showAlert('ขนาดนี้ทำให้โต๊ะซ้อนทับกัน');
+
+                  const updated = { ...editingDesk, label };
+                  const newDesks = desks.map((d: any) => d.id === editingDesk.id ? updated : d);
                   setDesks(newDesks);
                   setEditingDesk(null);
                   onSave(newDesks); // บันทึกลงฐานข้อมูลทันทีเมื่อแก้ไข

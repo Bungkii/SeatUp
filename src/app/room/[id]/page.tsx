@@ -46,6 +46,7 @@ function BookingContent({ roomId }: { roomId: string }) {
   const [bookings, setBookings] = useState<any[]>([]);
   const [zones, setZones] = useState<any[]>([]);
   const [studentName, setStudentName] = useState(nameFromQuery || '');
+  const [studentId, setStudentId] = useState('');
   const [selectedSeat, setSelectedSeat] = useState<string | null>(null); // เก็บโต๊ะที่คลิกเลือกอยู่
   const [loading, setLoading] = useState(true);
 
@@ -308,6 +309,7 @@ function BookingContent({ roomId }: { roomId: string }) {
 
   const confirmBooking = async () => {
     if (!studentName.trim()) return showAlert('กรุณากรอกชื่อก่อนครับ');
+    if (!studentId.trim()) return showAlert('กรุณากรอกรหัสประจำตัวก่อนครับ');
     if (!selectedSeat) return showAlert('กรุณาเลือกที่นั่งบนแผนผัง');
     if (isBooking) return;
 
@@ -332,6 +334,7 @@ function BookingContent({ roomId }: { roomId: string }) {
           room_id: room.id,
           desk_id: selectedSeat,
           user_name: studentName.trim(),
+          student_id: studentId.trim(),
         }),
       });
 
@@ -445,6 +448,19 @@ function BookingContent({ roomId }: { roomId: string }) {
                 value={studentName}
                 onChange={(e) => setStudentName(e.target.value)}
                 placeholder="กรอกชื่อ-นามสกุล"
+                className="w-full p-2 lg:p-3 rounded-lg border-2 border-slate-200 focus:border-red-500 focus:ring-2 focus:ring-red-500/10 outline-none font-bold text-slate-900 transition-all text-sm lg:text-base"
+              />
+            </div>
+
+            {/* ช่องกรอกรหัสประจำตัว */}
+            <div className="flex flex-col lg:border-b lg:pb-3 w-full">
+              <label className="text-[10px] lg:text-sm text-slate-500 lg:text-slate-400 font-bold uppercase tracking-wider mb-1">รหัสประจำตัว</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={studentId}
+                onChange={(e) => setStudentId(e.target.value)}
+                placeholder="กรอกรหัสประจำตัว"
                 className="w-full p-2 lg:p-3 rounded-lg border-2 border-slate-200 focus:border-red-500 focus:ring-2 focus:ring-red-500/10 outline-none font-bold text-slate-900 transition-all text-sm lg:text-base"
               />
             </div>
