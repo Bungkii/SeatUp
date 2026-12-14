@@ -47,6 +47,11 @@ function BookingContent({ roomId }: { roomId: string }) {
   const [zones, setZones] = useState<any[]>([]);
   const [studentName, setStudentName] = useState(nameFromQuery || '');
   const [studentId, setStudentId] = useState('');
+  // ผลค้นหาจากเลขประจำตัว: ชื่อจากระบบ และที่นั่งที่จองไว้แล้ว
+  const [lookup, setLookup] = useState<{ studentId: string; fullName: string | null; deskId: string | null } | null>(null);
+  const matched = lookup && lookup.studentId === studentId.trim() ? lookup : null;
+  const nameLocked = !!matched?.fullName;
+  const viewOnly = !!matched?.deskId; // จองแล้ว = ดูได้อย่างเดียว
   const [selectedSeat, setSelectedSeat] = useState<string | null>(null); // เก็บโต๊ะที่คลิกเลือกอยู่
   const [loading, setLoading] = useState(true);
 
@@ -156,6 +161,32 @@ function BookingContent({ roomId }: { roomId: string }) {
       recount();
     }
   }, [triggerRecount, queueTime, room, queueStatus]);
+
+  // กรอกเลขประจำตัวแล้วดึงชื่อมาล็อกให้อัตโนมัติ
+  useEffect(() => {
+    const id = studentId.trim();
+    if (!room?.id || !id) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/students/lookup?roomId=${room.id}&studentId=${encodeURIComponent(id)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled) return;
+        setLookup({ studentId: id, ...data });
+        if (data.fullName) setStudentName(data.fullName);
+        if (data.deskId) setSelectedSeat(null);
+      } catch (e) {
+        console.error('Student lookup error', e);
+      }
+    }, 400);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [studentId, room?.id, bookings.length]);
+
+  const changeStudentId = (value: string) => {
+    if (nameLocked) setStudentName(''); // ล้างชื่อที่เติมให้ของเลขเดิม
+    setStudentId(value);
+  };
 
   // เปลี่ยนชื่อแท็บเบราว์เซอร์ให้เป็นชื่อห้องอัตโนมัติ
   useEffect(() => {
@@ -286,6 +317,7 @@ function BookingContent({ roomId }: { roomId: string }) {
   };
 
   const handleSeatClick = (deskLabel: string, zoneId?: string) => {
+    if (viewOnly) return showAlert(`คุณจองที่นั่ง ${matched?.deskId} แล้ว ดูได้อย่างเดียว`);
     if (isPreviewMode || queueStatus !== 'active') return showAlert('คุณกำลังอยู่ในโหมดดูแผนผังล่วงหน้า หรือยังไม่ถึงคิวของคุณ ไม่สามารถกดจองได้ครับ');
 
     const isBooked = bookings.some(b => b.desk_id === deskLabel)
@@ -311,6 +343,7 @@ function BookingContent({ roomId }: { roomId: string }) {
   const confirmBooking = async () => {
     if (!studentName.trim()) return showAlert('กรุณากรอกชื่อก่อนครับ');
     if (!studentId.trim()) return showAlert('กรุณากรอกรหัสประจำตัวก่อนครับ');
+    if (viewOnly) return;
     if (!selectedSeat) return showAlert('กรุณาเลือกที่นั่งบนแผนผัง');
     if (isBooking) return;
 
@@ -448,8 +481,9 @@ function BookingContent({ roomId }: { roomId: string }) {
                 type="text"
                 value={studentName}
                 onChange={(e) => setStudentName(e.target.value)}
+                readOnly={nameLocked}
                 placeholder="กรอกชื่อ-นามสกุล"
-                className="w-full p-2 lg:p-3 rounded-lg border-2 border-slate-200 focus:border-red-500 focus:ring-2 focus:ring-red-500/10 outline-none font-bold text-slate-900 transition-all text-sm lg:text-base"
+                className="read-only:bg-slate-100 read-only:cursor-not-allowed w-full p-2 lg:p-3 rounded-lg border-2 border-slate-200 focus:border-red-500 focus:ring-2 focus:ring-red-500/10 outline-none font-bold text-slate-900 transition-all text-sm lg:text-base"
               />
             </div>
 
@@ -460,24 +494,24 @@ function BookingContent({ roomId }: { roomId: string }) {
                 type="text"
                 inputMode="numeric"
                 value={studentId}
-                onChange={(e) => setStudentId(e.target.value)}
+                onChange={(e) => changeStudentId(e.target.value)}
                 placeholder="กรอกรหัสประจำตัว"
                 className="w-full p-2 lg:p-3 rounded-lg border-2 border-slate-200 focus:border-red-500 focus:ring-2 focus:ring-red-500/10 outline-none font-bold text-slate-900 transition-all text-sm lg:text-base"
               />
             </div>
 
             <div className="flex flex-col lg:flex-row lg:justify-between items-center lg:border-b lg:pb-2 gap-0.5 lg:gap-0">
-              <span className="text-[10px] lg:text-sm text-slate-500 lg:text-slate-400 font-bold uppercase tracking-wider">โต๊ะที่เลือก</span>
-              <span className="text-red-600 font-black text-xl lg:text-xl leading-none">{selectedSeat || '-'}</span>
+              <span className="text-[10px] lg:text-sm text-slate-500 lg:text-slate-400 font-bold uppercase tracking-wider">{viewOnly ? 'ที่นั่งของคุณ' : 'โต๊ะที่เลือก'}</span>
+              <span className={`${viewOnly ? 'text-emerald-600' : 'text-red-600'} font-black text-xl lg:text-xl leading-none`}>{matched?.deskId || selectedSeat || '-'}</span>
             </div>
           </div>
 
           <StyledConfirmButton
             onClick={confirmBooking}
-            disabled={showOverlay || isBooking}
+            disabled={viewOnly || showOverlay || isBooking}
             className="flex-1 lg:w-full shrink-0 py-3 lg:py-4 px-2 lg:px-0 text-sm lg:text-lg"
           >
-            {isBooking ? 'กำลังจอง...' : showOverlay ? 'ยังไม่เปิดให้จอง' : 'ยืนยันการจอง'}
+            {viewOnly ? 'คุณจองแล้ว (ดูอย่างเดียว)' : isBooking ? 'กำลังจอง...' : showOverlay ? 'ยังไม่เปิดให้จอง' : 'ยืนยันการจอง'}
           </StyledConfirmButton>
 
           <button onClick={() => router.push('/')} className="hidden lg:flex mt-4 py-3 lg:py-0 text-slate-400 text-xs font-bold uppercase tracking-widest hover:text-slate-900 transition-colors items-center justify-center gap-2 w-full">
@@ -489,7 +523,7 @@ function BookingContent({ roomId }: { roomId: string }) {
 
       {/* Overlay จบการจอง */}
       <AnimatePresence>
-        {bookingEnded && (
+        {bookingEnded && !viewOnly && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -510,7 +544,7 @@ function BookingContent({ roomId }: { roomId: string }) {
 
       {/* Overlay นับถอยหลังรอจอง */}
       <AnimatePresence>
-        {showOverlay && queueStatus !== 'active' && !bookingEnded && (
+        {showOverlay && queueStatus !== 'active' && !bookingEnded && !viewOnly && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -525,13 +559,22 @@ function BookingContent({ roomId }: { roomId: string }) {
                   className="bg-white p-8 rounded-2xl max-w-sm w-full mx-auto shadow-2xl"
                 >
                   <h2 className="text-2xl font-black text-slate-900 uppercase tracking-widest mb-2">เตรียมตัวจอง</h2>
-                  <p className="text-slate-500 text-sm mb-6">กรุณากรอกชื่อของคุณเพื่อเข้าสู่ห้องรอคิว</p>
+                  <p className="text-slate-500 text-sm mb-6">กรอกเลขประจำตัวเพื่อเข้าสู่ห้องรอคิว หากจองแล้วจะเข้าดูผังได้ทันที</p>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={studentId}
+                    onChange={(e) => changeStudentId(e.target.value)}
+                    placeholder="เลขประจำตัว"
+                    className="w-full p-4 rounded-xl border-2 border-slate-200 focus:border-red-500 focus:ring-4 focus:ring-red-500/10 outline-none font-bold text-center mb-3 text-slate-900 transition-all text-lg"
+                  />
                   <input
                     type="text"
                     value={studentName}
                     onChange={(e) => setStudentName(e.target.value)}
+                    readOnly={nameLocked}
                     placeholder="ชื่อของคุณ"
-                    className="w-full p-4 rounded-xl border-2 border-slate-200 focus:border-red-500 focus:ring-4 focus:ring-red-500/10 outline-none font-bold text-center mb-4 text-slate-900 transition-all text-lg"
+                    className="read-only:bg-slate-100 read-only:cursor-not-allowed w-full p-4 rounded-xl border-2 border-slate-200 focus:border-red-500 focus:ring-4 focus:ring-red-500/10 outline-none font-bold text-center mb-4 text-slate-900 transition-all text-lg"
                   />
                   <button onClick={joinQueue} className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-4 rounded-xl transition-colors uppercase tracking-widest shadow-lg shadow-red-600/30 hover:-translate-y-1">
                     เข้าห้องรอคิว
