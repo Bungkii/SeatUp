@@ -49,6 +49,7 @@ export async function ensureDatabaseSchema() {
       );
     `;
 
+    await sql`ALTER TABLE rooms ADD COLUMN IF NOT EXISTS admin_password_hash TEXT`;
     await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS student_no TEXT`;
     await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS nickname TEXT`;
     await sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS student_id TEXT`;

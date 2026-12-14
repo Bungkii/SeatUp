@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql, ensureDatabaseSchema } from '@/lib/db';
+import { isAdmin, unauthorized } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -14,6 +15,8 @@ export async function GET(req: NextRequest) {
     // detail=1 (หน้าแอดมิน) แนบรหัสนักเรียนและข้อมูลนักเรียน
     // หน้าผู้จองทั่วไปจะไม่ได้รับรหัสนักเรียน เพื่อไม่ให้ข้อมูลส่วนตัวรั่ว
     const detail = searchParams.get('detail') === '1';
+
+    if (detail && !(await isAdmin(req, roomId))) return unauthorized();
 
     const rows = detail
       ? await sql`

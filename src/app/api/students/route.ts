@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql, ensureDatabaseSchema } from '@/lib/db';
+import { isAdmin, unauthorized } from '@/lib/auth';
 
 const MAX_ROWS = 5000;
 
@@ -30,6 +31,7 @@ export async function POST(req: NextRequest) {
     if (room.length === 0) {
       return NextResponse.json({ error: 'ไม่พบห้องนี้' }, { status: 404 });
     }
+    if (!(await isAdmin(req, roomId))) return unauthorized();
     if (input.length > MAX_ROWS) {
       return NextResponse.json({ error: `นำเข้าได้ครั้งละไม่เกิน ${MAX_ROWS} รายการ` }, { status: 400 });
     }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql, ensureDatabaseSchema } from '@/lib/db';
+import { isAdmin, publicRoom, unauthorized } from '@/lib/auth';
 
 export async function GET(
   req: NextRequest,
@@ -17,7 +18,7 @@ export async function GET(
       rows = await sql`SELECT * FROM rooms WHERE join_code = ${id.toUpperCase()}`;
     }
 
-    return NextResponse.json(rows[0] || null);
+    return NextResponse.json(publicRoom(rows[0]));
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Error fetching room' }, { status: 500 });
   }
@@ -30,6 +31,7 @@ export async function PATCH(
   try {
     await ensureDatabaseSchema();
     const { id } = await params;
+    if (!(await isAdmin(req, id))) return unauthorized();
     const body = await req.json();
 
     if ('layout_config' in body) {
@@ -40,7 +42,7 @@ export async function PATCH(
         WHERE id = ${id}
         RETURNING *
       `;
-      return NextResponse.json(rows[0] || null);
+      return NextResponse.json(publicRoom(rows[0]));
     }
 
     if ('start_time' in body || 'end_time' in body) {
@@ -52,7 +54,7 @@ export async function PATCH(
         WHERE id = ${id}
         RETURNING *
       `;
-      return NextResponse.json(rows[0] || null);
+      return NextResponse.json(publicRoom(rows[0]));
     }
 
     return NextResponse.json({ error: 'No valid update fields provided' }, { status: 400 });

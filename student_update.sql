@@ -21,6 +21,11 @@ CREATE TABLE IF NOT EXISTS students (
 ALTER TABLE students ADD COLUMN IF NOT EXISTS student_no TEXT;  -- เลขที่
 ALTER TABLE students ADD COLUMN IF NOT EXISTS nickname TEXT;    -- ชื่อเล่น
 
+-- รหัสจัดการห้อง (เก็บแบบ hash)
+ALTER TABLE rooms ADD COLUMN IF NOT EXISTS admin_password_hash TEXT;
+-- ลืมรหัส: ล้างแล้วตั้งใหม่จากหน้า "เข้าสู่ระบบจัดการ"
+--   UPDATE rooms SET admin_password_hash = NULL WHERE join_code = 'XXXXXX';
+
 -- 2) ผูกการจองกับรหัสนักเรียน (เว้นว่างได้ เพื่อไม่ให้การจองเก่าพัง)
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS student_id TEXT;
 

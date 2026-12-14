@@ -5,9 +5,13 @@ import { motion } from 'framer-motion';
 export default function AdminPanel({ onCreated }: { onCreated: (room: any) => void }) {
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
 
   const createRoom = async () => {
     if (!name.trim()) return alert('กรุณาตั้งชื่อห้องก่อนครับ');
+    if (password.length < 6) return alert('กรุณาตั้งรหัสผ่านอย่างน้อย 6 ตัวอักษร');
+    if (password !== confirmPassword) return alert('รหัสผ่านทั้งสองช่องไม่ตรงกัน');
     setLoading(true);
     
     // สุ่มรหัส 6 หลัก
@@ -27,6 +31,7 @@ export default function AdminPanel({ onCreated }: { onCreated: (room: any) => vo
           name: name.trim(),
           join_code: code,
           layout_config: defaultLayout,
+          password,
         }),
       });
 
@@ -64,6 +69,22 @@ export default function AdminPanel({ onCreated }: { onCreated: (room: any) => vo
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="ชื่อห้อง (เช่น Yuki and bu)"
+          className="w-full p-4 rounded-xl border-2 border-slate-200 focus:border-slate-900 focus:ring-4 focus:ring-slate-900/10 shadow-inner outline-none text-center font-bold text-slate-900 transition-all text-lg"
+        />
+        <input
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="ตั้งรหัสจัดการห้อง (อย่างน้อย 6 ตัว)"
+          className="w-full p-4 rounded-xl border-2 border-slate-200 focus:border-slate-900 focus:ring-4 focus:ring-slate-900/10 shadow-inner outline-none text-center font-bold text-slate-900 transition-all text-lg"
+        />
+        <input
+          type="password"
+          autoComplete="new-password"
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          placeholder="ยืนยันรหัสอีกครั้ง"
           className="w-full p-4 rounded-xl border-2 border-slate-200 focus:border-slate-900 focus:ring-4 focus:ring-slate-900/10 shadow-inner outline-none text-center font-bold text-slate-900 transition-all text-lg"
         />
         <motion.button 

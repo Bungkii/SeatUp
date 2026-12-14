@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql, ensureDatabaseSchema } from '@/lib/db';
+import { isAdmin, unauthorized } from '@/lib/auth';
+
+async function canManage(req: NextRequest, bookingId: string) {
+  const [booking] = await sql`SELECT room_id FROM bookings WHERE id = ${bookingId}`;
+  return !!booking && isAdmin(req, booking.room_id);
+}
 
 export async function DELETE(
   req: NextRequest,
@@ -8,6 +14,7 @@ export async function DELETE(
   try {
     await ensureDatabaseSchema();
     const { id } = await params;
+    if (!(await canManage(req, id))) return unauthorized();
     await sql`DELETE FROM bookings WHERE id = ${id}`;
     return NextResponse.json({ success: true });
   } catch (error: any) {
@@ -22,6 +29,7 @@ export async function PATCH(
   try {
     await ensureDatabaseSchema();
     const { id } = await params;
+    if (!(await canManage(req, id))) return unauthorized();
     const body = await req.json();
     const { confirmation_name } = body;
 

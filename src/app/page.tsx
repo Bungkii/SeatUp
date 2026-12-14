@@ -20,6 +20,9 @@ function PageContent() {
   const [joinCode, setJoinCode] = useState('');
   const [studentNameForJoin, setStudentNameForJoin] = useState('');
   const [manageCode, setManageCode] = useState('');
+  const [managePassword, setManagePassword] = useState('');
+  const [manageConfirm, setManageConfirm] = useState('');
+  const [needsSetup, setNeedsSetup] = useState(false); // ห้องเก่าที่ยังไม่เคยตั้งรหัส
   const { showAlert } = useDialog();
   const [showDonation, setShowDonation] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
@@ -46,6 +49,42 @@ function PageContent() {
   const handleRoomCreated = (room: any) => {
     setEditingRoom(room);
     setView('editor');
+  };
+
+  const handleManageLogin = async () => {
+    if (!manageCode.trim()) return showAlert('กรุณากรอกรหัสห้อง');
+    try {
+      const res = await fetch(`/api/rooms?join_code=${encodeURIComponent(manageCode)}`);
+      const room = await res.json();
+      if (!res.ok || !room) return showAlert('ไม่พบรหัสห้องนี้ครับ');
+
+      const statusRes = await fetch(`/api/rooms/${room.id}/admin`);
+      const status = await statusRes.json();
+      if (!statusRes.ok) throw new Error(status.error);
+
+      if (!status.hasPassword && !needsSetup) {
+        setNeedsSetup(true);
+        return showAlert('ห้องนี้ยังไม่มีรหัสจัดการ กรุณาตั้งรหัสใหม่แล้วกดอีกครั้ง');
+      }
+      if (!managePassword) return showAlert('กรุณากรอกรหัสผ่าน');
+      if (!status.hasPassword && managePassword !== manageConfirm) return showAlert('รหัสผ่านทั้งสองช่องไม่ตรงกัน');
+
+      const loginRes = await fetch(`/api/rooms/${room.id}/admin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: managePassword }),
+      });
+      const login = await loginRes.json();
+      if (!loginRes.ok) return showAlert(login.error || 'เข้าสู่ระบบไม่สำเร็จ');
+
+      setManagePassword('');
+      setManageConfirm('');
+      setNeedsSetup(false);
+      setEditingRoom(room);
+      setView('editor');
+    } catch (e) {
+      showAlert('เกิดข้อผิดพลาดในการดึงข้อมูล');
+    }
   };
 
   const handleSubmitFeedback = async () => {
@@ -234,34 +273,41 @@ function PageContent() {
               className="max-w-md mx-auto my-auto text-center w-full bg-white p-8 md:p-10 border border-slate-200 rounded-2xl shadow-xl"
             >
               <h2 className="text-2xl font-black mb-2 text-slate-900 uppercase">เข้าสู่ระบบจัดการ</h2>
-              <p className="text-slate-500 mb-6 text-sm">กรอกรหัสห้อง (Join Code) 6 หลัก</p>
+              <p className="text-slate-500 mb-6 text-sm">กรอกรหัสห้อง (Join Code) 6 หลัก และรหัสจัดการ</p>
               <input 
                 type="text" 
                 maxLength={6}
                 value={manageCode}
-                onChange={(e) => setManageCode(e.target.value.toUpperCase())}
-                className="w-full text-center text-3xl md:text-4xl font-mono py-4 rounded-xl border-2 border-slate-200 focus:border-slate-900 focus:ring-4 focus:ring-slate-900/10 shadow-inner outline-none transition-all mb-8 uppercase text-slate-900 tracking-wider"
+                onChange={(e) => { setManageCode(e.target.value.toUpperCase()); setNeedsSetup(false); }}
+                className="w-full text-center text-3xl md:text-4xl font-mono py-4 rounded-xl border-2 border-slate-200 focus:border-slate-900 focus:ring-4 focus:ring-slate-900/10 shadow-inner outline-none transition-all mb-4 uppercase text-slate-900 tracking-wider"
                 placeholder="XXXXXX"
               />
+              <input
+                type="password"
+                autoComplete={needsSetup ? 'new-password' : 'current-password'}
+                value={managePassword}
+                onChange={(e) => setManagePassword(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleManageLogin(); }}
+                placeholder={needsSetup ? 'ตั้งรหัสใหม่ (อย่างน้อย 6 ตัว)' : 'รหัสจัดการห้อง'}
+                className="w-full text-center p-4 mb-4 rounded-xl border-2 border-slate-200 focus:border-slate-900 focus:ring-4 focus:ring-slate-900/10 shadow-inner outline-none text-slate-900 font-bold text-lg"
+              />
+              {needsSetup && (
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={manageConfirm}
+                  onChange={(e) => setManageConfirm(e.target.value)}
+                  placeholder="ยืนยันรหัสอีกครั้ง"
+                  className="w-full text-center p-4 mb-4 rounded-xl border-2 border-slate-200 focus:border-slate-900 focus:ring-4 focus:ring-slate-900/10 shadow-inner outline-none text-slate-900 font-bold text-lg"
+                />
+              )}
               <motion.button 
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
-                onClick={async () => {
-                  if (!manageCode.trim()) return showAlert('กรุณากรอกรหัสห้อง');
-                  try {
-                    const res = await fetch(`/api/rooms?join_code=${encodeURIComponent(manageCode)}`);
-                    const data = await res.json();
-                    if (res.ok && data) {
-                      setEditingRoom(data);
-                      setView('editor');
-                    } else showAlert('ไม่พบรหัสห้องนี้ครับ');
-                  } catch (e) {
-                    showAlert('เกิดข้อผิดพลาดในการดึงข้อมูล');
-                  }
-                }}
+                onClick={handleManageLogin}
                 className="w-full bg-slate-900 hover:bg-slate-800 text-white py-4 rounded-xl font-bold text-lg uppercase transition-colors shadow-lg"
               >
-                เข้าสู่ระบบจัดการ
+                {needsSetup ? 'ตั้งรหัสและเข้าสู่ระบบ' : 'เข้าสู่ระบบจัดการ'}
               </motion.button>
             </motion.div>
           )}

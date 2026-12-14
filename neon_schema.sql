@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS rooms (
     created_at TIMESTAMPTZ DEFAULT NOW(),
     join_code TEXT UNIQUE,
     start_time TIMESTAMPTZ,
-    end_time TIMESTAMPTZ
+    end_time TIMESTAMPTZ,
+    admin_password_hash TEXT   -- รหัสจัดการห้อง (เก็บแบบ hash)
 );
 
 -- ทะเบียนนักเรียน: แต่ละห้องมีรายชื่อของตัวเอง (ผู้ใช้แต่ละที่เพิ่มเองได้ ไม่ปนกัน)

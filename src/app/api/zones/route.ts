@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sql, ensureDatabaseSchema } from '@/lib/db';
+import { isAdmin, unauthorized } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -32,6 +33,8 @@ export async function POST(req: NextRequest) {
     if (!room_id || !zone_name) {
       return NextResponse.json({ error: 'room_id and zone_name are required' }, { status: 400 });
     }
+
+    if (!(await isAdmin(req, room_id))) return unauthorized();
 
     const rows = await sql`
       INSERT INTO room_zones (room_id, zone_name, condition_text)
