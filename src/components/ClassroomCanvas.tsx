@@ -622,8 +622,10 @@ export default function ClassroomCanvas({
           {desks.map((desk: any) => {
             // ตรวจสอบว่าโต๊ะนี้ถูกจองหรือยัง
             const booking = bookings.find(b => b.desk_id === desk.label);
-            const isBooked = !!booking;
-            const ownerName = booking?.user_name || '';
+            // โต๊ะที่แอดมินล็อกไว้ว่าจองแล้ว จะแสดงเหมือนมีผู้จอง
+            const isReserved = !!desk.isReserved && !desk.isObject;
+            const isBooked = !!booking || isReserved;
+            const ownerName = booking?.user_name || (isReserved ? desk.reservedFor || 'จองแล้ว' : '');
 
             // กำหนดสีตามสถานะ (โต๊ะปกติ vs สิ่งของ)
             let fillColor = isBooked ? '#F1F5F9' : '#DEFF9A'; 
@@ -850,6 +852,32 @@ export default function ClassroomCanvas({
                 </div>
               </label>
 
+              {!editingDesk.isObject && (
+                <div className="p-3 border border-slate-200 rounded-lg">
+                  <label className="flex items-center gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editingDesk.isReserved || false}
+                      onChange={(e) => setEditingDesk({...editingDesk, isReserved: e.target.checked})}
+                      className="w-5 h-5 cursor-pointer"
+                    />
+                    <div className="flex-1">
+                      <div className="text-sm font-bold text-slate-800">ล็อกว่าจองแล้ว</div>
+                      <div className="text-xs text-slate-400">ผู้ใช้จะเห็นว่าจองแล้ว และจองไม่ได้</div>
+                    </div>
+                  </label>
+                  {editingDesk.isReserved && (
+                    <input
+                      type="text"
+                      value={editingDesk.reservedFor || ''}
+                      onChange={(e) => setEditingDesk({...editingDesk, reservedFor: e.target.value})}
+                      placeholder="ชื่อที่แสดงบนโต๊ะ (ไม่บังคับ)"
+                      className="mt-2 w-full p-2 border border-slate-300 rounded-lg outline-none focus:border-slate-900 text-sm font-bold text-slate-800"
+                    />
+                  )}
+                </div>
+              )}
+
               <label className="flex items-center gap-3 p-3 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 transition-colors">
                 <input
                   type="checkbox"
@@ -904,6 +932,9 @@ export default function ClassroomCanvas({
                   const hasBooking = original && bookings.some(b => b.desk_id === original.label);
                   if (hasBooking && (label !== original.label || editingDesk.isObject)) {
                     return showAlert('โต๊ะนี้มีผู้จองแล้ว ไม่สามารถเปลี่ยนชื่อหรือเปลี่ยนเป็นสิ่งของได้ (ลบการจองก่อน)');
+                  }
+                  if (hasBooking && editingDesk.isReserved && !original.isReserved) {
+                    return showAlert('โต๊ะนี้มีผู้จองอยู่แล้ว ไม่จำเป็นต้องล็อก');
                   }
                   // ห้ามขยายขนาดจนซ้อนทับโต๊ะอื่น
                   const margin = 10;

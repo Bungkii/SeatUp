@@ -288,7 +288,8 @@ function BookingContent({ roomId }: { roomId: string }) {
   const handleSeatClick = (deskLabel: string, zoneId?: string) => {
     if (isPreviewMode || queueStatus !== 'active') return showAlert('คุณกำลังอยู่ในโหมดดูแผนผังล่วงหน้า หรือยังไม่ถึงคิวของคุณ ไม่สามารถกดจองได้ครับ');
 
-    const isBooked = bookings.some(b => b.desk_id === deskLabel);
+    const isBooked = bookings.some(b => b.desk_id === deskLabel)
+      || (room?.layout_config || []).some((d: any) => d.label === deskLabel && d.isReserved);
     if (isBooked) return;
 
     if (zoneId && zones.length > 0) {

@@ -49,6 +49,8 @@ export async function ensureDatabaseSchema() {
       );
     `;
 
+    await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS student_no TEXT`;
+    await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS nickname TEXT`;
     await sql`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS student_id TEXT`;
     await sql`
       CREATE UNIQUE INDEX IF NOT EXISTS unique_room_student

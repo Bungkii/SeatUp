@@ -18,7 +18,8 @@ export async function GET(req: NextRequest) {
     const rows = detail
       ? await sql`
           SELECT b.id, b.room_id, b.desk_id, b.user_name, b.created_at, b.confirmation_name,
-                 b.student_id, s.full_name AS student_full_name, s.class_name AS student_class
+                 b.student_id, s.full_name AS student_full_name, s.class_name AS student_class,
+                 s.student_no, s.nickname AS student_nickname
           FROM bookings b
           LEFT JOIN students s ON s.room_id = b.room_id AND s.student_id = b.student_id
           WHERE b.room_id = ${roomId}
@@ -53,6 +54,13 @@ export async function POST(req: NextRequest) {
     }
 
     // ผูกกับข้อมูลนักเรียน: ถ้ามีทะเบียนนักเรียน ต้องมีรหัสนี้อยู่ในทะเบียน และใช้ชื่อจากทะเบียน
+    // โต๊ะที่แอดมินล็อกว่าจองแล้ว หรือเป็นสิ่งของ จองไม่ได้
+    const layoutRows = await sql`SELECT layout_config FROM rooms WHERE id = ${room_id}`;
+    const desk = (layoutRows[0]?.layout_config || []).find((d: any) => d.label === desk_id);
+    if (desk?.isReserved || desk?.isObject) {
+      return NextResponse.json({ code: '23505', error: 'ที่นั่งนี้ถูกจองไปแล้ว กรุณาเลือกที่นั่งอื่น' }, { status: 409 });
+    }
+
     // ทะเบียนแยกตามห้อง: แต่ละห้องเพิ่มรายชื่อของตัวเอง ห้องที่ไม่มีทะเบียนก็จองได้ตามปกติ
     const registry = await sql`SELECT 1 FROM students WHERE room_id = ${room_id} LIMIT 1`;
     if (registry.length > 0) {

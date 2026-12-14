@@ -29,11 +29,38 @@ function parseCSV(text: string): string[][] {
   return rows;
 }
 
-const HEADER_HINTS = ['student_id', 'รหัส', 'id'];
+// รูปแบบชีต: เลขประจำตัว | เลขที่ | คำนำหน้า | ชื่อ | นามสกุล | ชื่อเล่น
+// แถวหัวตาราง (กี่แถวก็ได้) ถูกข้าม เพราะช่องแรกไม่ใช่ตัวเลข
+export function rowsToStudents(rows: string[][], className: string) {
+  return rows
+    .map((r) => r.map((c) => c.trim()))
+    .filter((r) => /^\d+$/.test(r[0] || ''))
+    .map((r) => {
+      const [studentId, studentNo = '', prefix = '', firstName = '', lastName = '', nickname = ''] = r;
+      return {
+        student_id: studentId,
+        student_no: studentNo,
+        full_name: firstName ? `${prefix}${firstName} ${lastName}`.trim() : '',
+        nickname,
+        class_name: className.trim(),
+      };
+    });
+}
+
+// Excel ภาษาไทยมักบันทึก CSV เป็น Windows-874 ส่วน Google Sheets เป็น UTF-8
+async function readText(file: File) {
+  const buffer = await file.arrayBuffer();
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch {
+    return new TextDecoder('windows-874').decode(buffer);
+  }
+}
 
 export default function StudentImport({ roomId }: { roomId: string }) {
   const [count, setCount] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [className, setClassName] = useState('');
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -47,7 +74,7 @@ export default function StudentImport({ roomId }: { roomId: string }) {
   useEffect(() => { fetchCount(); }, [roomId]);
 
   const downloadTemplate = () => {
-    const csv = '﻿รหัสประจำตัว,ชื่อ-นามสกุล,ชั้น/ห้อง\n65001,สมชาย ใจดี,ม.6/1\n65002,สมหญิง รักเรียน,ม.6/1\n';
+    const csv = '\uFEFFเลขประจำตัว,เลขที่,คำนำหน้า,ชื่อ,นามสกุล,ชื่อเล่น\n10001,1,ด.ช.,สมชาย,ใจดี,ชาย\n10002,2,ด.ญ.,สมหญิง,รักเรียน,หญิง\n';
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
@@ -60,19 +87,8 @@ export default function StudentImport({ roomId }: { roomId: string }) {
     setMessage(null);
     setBusy(true);
     try {
-      const rows = parseCSV(await file.text());
-      if (rows.length === 0) throw new Error('ไฟล์ว่างเปล่า');
-
-      // ข้ามแถวหัวตาราง ถ้าคอลัมน์แรกดูเป็นชื่อหัว
-      const first = (rows[0][0] || '').trim().toLowerCase();
-      const hasHeader = HEADER_HINTS.some((h) => first.includes(h));
-      const dataRows = hasHeader ? rows.slice(1) : rows;
-
-      const students = dataRows.map((r) => ({
-        student_id: (r[0] || '').trim(),
-        full_name: (r[1] || '').trim(),
-        class_name: (r[2] || '').trim(),
-      }));
+      const students = rowsToStudents(parseCSV(await readText(file)), className);
+      if (students.length === 0) throw new Error('ไม่พบแถวที่ช่องแรกเป็นเลขประจำตัว');
 
       const res = await fetch('/api/students', {
         method: 'POST',
@@ -106,7 +122,14 @@ export default function StudentImport({ roomId }: { roomId: string }) {
               : `มีนักเรียน ${count} คน — ผู้จองต้องใช้รหัสที่อยู่ในทะเบียน`}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            value={className}
+            onChange={(e) => setClassName(e.target.value)}
+            placeholder="ชั้น/ห้อง (ถ้ามี)"
+            className="text-sm w-36 px-3 py-1.5 rounded-md border border-slate-200 bg-white outline-none focus:border-indigo-500"
+          />
           <button onClick={downloadTemplate} className="text-sm bg-white text-slate-700 px-3 py-1.5 rounded-md font-bold border border-slate-200 hover:bg-slate-100">
             โหลดไฟล์ตัวอย่าง
           </button>
@@ -126,7 +149,7 @@ export default function StudentImport({ roomId }: { roomId: string }) {
           />
         </div>
       </div>
-      <p className="text-xs text-slate-400 mt-2">คอลัมน์: รหัสประจำตัว, ชื่อ-นามสกุล, ชั้น/ห้อง (ไม่บังคับ) — รหัสที่ซ้ำจะถูกอัปเดตทับ</p>
+      <p className="text-xs text-slate-400 mt-2">คอลัมน์: เลขประจำตัว, เลขที่, คำนำหน้า, ชื่อ, นามสกุล, ชื่อเล่น — เลขประจำตัวที่ซ้ำจะถูกอัปเดตทับ</p>
       {message && (
         <p className={`text-sm font-bold mt-2 ${message.ok ? 'text-green-600' : 'text-red-600'}`}>{message.text}</p>
       )}

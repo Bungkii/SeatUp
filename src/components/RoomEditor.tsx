@@ -146,7 +146,7 @@ export default function RoomEditor({ room, onDataChange, onGoHome }: { room: any
       return;
     }
 
-    const headers = ['ลำดับ', 'โต๊ะ', 'รหัสประจำตัว', 'ชื่อผู้จอง', 'ชั้น/ห้อง', 'วันที่จอง'];
+    const headers = ['ลำดับ', 'โต๊ะ', 'เลขประจำตัว', 'เลขที่', 'ชื่อ-นามสกุล', 'ชื่อเล่น', 'ชั้น/ห้อง', 'วันที่จอง'];
     const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const csvRows = [headers.join(',')];
 
@@ -155,7 +155,7 @@ export default function RoomEditor({ room, onDataChange, onGoHome }: { room: any
       const name = b.student_full_name || b.user_name;
       // ใส่ ="..." เพื่อให้ Excel ไม่ตัดเลข 0 นำหน้าของรหัสประจำตัว
       const sid = b.student_id ? `="${String(b.student_id).replace(/"/g, '')}"` : '';
-      csvRows.push([index + 1, esc(b.desk_id), sid, esc(name), esc(b.student_class), esc(date)].join(','));
+      csvRows.push([index + 1, esc(b.desk_id), sid, esc(b.student_no), esc(name), esc(b.student_nickname), esc(b.student_class), esc(date)].join(','));
     });
 
     const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + csvRows.join('\n');

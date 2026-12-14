@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS students (
     PRIMARY KEY (room_id, student_id)
 );
 
+ALTER TABLE students ADD COLUMN IF NOT EXISTS student_no TEXT;  -- เลขที่
+ALTER TABLE students ADD COLUMN IF NOT EXISTS nickname TEXT;    -- ชื่อเล่น
+
 -- 2) ผูกการจองกับรหัสนักเรียน (เว้นว่างได้ เพื่อไม่ให้การจองเก่าพัง)
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS student_id TEXT;
 

@@ -35,17 +35,19 @@ export async function POST(req: NextRequest) {
     }
 
     // ทำความสะอาดและตัดรหัสซ้ำ (ตัวหลังสุดชนะ)
-    const map = new Map<string, { name: string; cls: string | null }>();
+    const map = new Map<string, { name: string; cls: string | null; no: string | null; nick: string | null }>();
     let skipped = 0;
     for (const s of input) {
       const id = String(s?.student_id ?? '').trim();
       const name = String(s?.full_name ?? '').trim();
       const cls = String(s?.class_name ?? '').trim();
+      const no = String(s?.student_no ?? '').trim();
+      const nick = String(s?.nickname ?? '').trim();
       if (!id || !name || id.length > 50 || name.length > 200) {
         skipped++;
         continue;
       }
-      map.set(id, { name, cls: cls || null });
+      map.set(id, { name, cls: cls || null, no: no || null, nick: nick || null });
     }
 
     if (map.size === 0) {
@@ -55,13 +57,19 @@ export async function POST(req: NextRequest) {
     const ids = [...map.keys()];
     const names = ids.map((i) => map.get(i)!.name);
     const classes = ids.map((i) => map.get(i)!.cls);
+    const numbers = ids.map((i) => map.get(i)!.no);
+    const nicknames = ids.map((i) => map.get(i)!.nick);
 
     await sql`
-      INSERT INTO students (room_id, student_id, full_name, class_name)
-      SELECT ${roomId}::uuid, t.student_id, t.full_name, t.class_name
-      FROM unnest(${ids}::text[], ${names}::text[], ${classes}::text[]) AS t(student_id, full_name, class_name)
+      INSERT INTO students (room_id, student_id, full_name, class_name, student_no, nickname)
+      SELECT ${roomId}::uuid, t.student_id, t.full_name, t.class_name, t.student_no, t.nickname
+      FROM unnest(${ids}::text[], ${names}::text[], ${classes}::text[], ${numbers}::text[], ${nicknames}::text[])
+        AS t(student_id, full_name, class_name, student_no, nickname)
       ON CONFLICT (room_id, student_id) DO UPDATE
-        SET full_name = EXCLUDED.full_name, class_name = EXCLUDED.class_name
+        SET full_name = EXCLUDED.full_name,
+            class_name = COALESCE(EXCLUDED.class_name, students.class_name),
+            student_no = EXCLUDED.student_no,
+            nickname = EXCLUDED.nickname
     `;
 
     return NextResponse.json({ imported: ids.length, skipped });

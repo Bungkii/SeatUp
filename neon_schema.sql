@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS students (
     class_name TEXT,
     note TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW(),
+    student_no TEXT,   -- เลขที่
+    nickname TEXT,     -- ชื่อเล่น
     PRIMARY KEY (room_id, student_id)
 );
 
