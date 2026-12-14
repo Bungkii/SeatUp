@@ -19,7 +19,10 @@ export async function GET(req: NextRequest) {
       SELECT desk_id, user_name FROM bookings WHERE room_id = ${roomId} AND student_id = ${studentId}
     `;
 
+    const registry = await sql`SELECT 1 FROM students WHERE room_id = ${roomId} LIMIT 1`;
+
     return NextResponse.json({
+      hasRegistry: registry.length > 0,
       fullName: student?.full_name ?? booking?.user_name ?? null,
       deskId: booking?.desk_id ?? null,
     });
