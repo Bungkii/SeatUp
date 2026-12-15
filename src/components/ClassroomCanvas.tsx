@@ -10,6 +10,8 @@ interface ClassroomCanvasProps {
   // โหมดแก้ผัง: onSave(ผัง, รายการเปลี่ยนชื่อโต๊ะ) / โหมดผู้จอง: onSave(ชื่อโต๊ะ, รหัสโซน)
   onSave: (a: any, b?: any) => void;
   isReadOnly?: boolean;
+  selectedDesk?: string | null; // โต๊ะที่ผู้จองกดเลือกอยู่ (ยังไม่ยืนยัน)
+  myDesk?: string | null; // โต๊ะที่ผู้จองจองไว้แล้ว
 }
 
 export default function ClassroomCanvas({ 
@@ -17,7 +19,9 @@ export default function ClassroomCanvas({
   bookings = [], // กำหนดค่าเริ่มต้นเป็นอาเรย์ว่าง
   zones = [],
   onSave, 
-  isReadOnly = false 
+  isReadOnly = false,
+  selectedDesk = null,
+  myDesk = null
 }: ClassroomCanvasProps) {
   const [desks, setDesks] = useState(initialLayout || []);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -636,6 +640,15 @@ export default function ClassroomCanvas({
               fillColor = '#E2E8F0';
               strokeColor = '#94A3B8';
             }
+            const isMine = !desk.isObject && !!myDesk && desk.label === myDesk;
+            const isSelected = !desk.isObject && !isBooked && !!selectedDesk && desk.label === selectedDesk;
+            if (isMine) {
+              fillColor = '#A7F3D0';
+              strokeColor = '#059669';
+            } else if (isSelected) {
+              fillColor = '#FDE047';
+              strokeColor = '#CA8A04';
+            }
 
             const currentW = desk.width || deskWidth;
             const currentH = desk.height || deskHeight;
@@ -706,7 +719,7 @@ export default function ClassroomCanvas({
                   height={currentH}
                   fill={fillColor}
                   stroke={strokeColor}
-                  strokeWidth={2}
+                  strokeWidth={isSelected || isMine ? 4 : 2}
                   cornerRadius={10}
                   // ปิด Perfect Draw ช่วยลดอาการกระตุกตอนซูม/แพนมหาศาล
                   perfectDrawEnabled={false} 
@@ -743,7 +756,7 @@ export default function ClassroomCanvas({
 
                 {/* ชื่อผู้จอง หรือชื่อสิ่งของ (แสดงตรงกลางโต๊ะ) */}
                 <Text
-                  text={desk.isObject ? desk.label : (isBooked ? ownerName : 'ว่าง')} 
+                  text={desk.isObject ? desk.label : isMine ? 'ที่นั่งของคุณ' : isSelected ? 'เลือกอันนี้' : (isBooked ? ownerName : 'ว่าง')} 
                   width={currentW - 10} // เว้นขอบ
                   height={currentH - 15}
                   x={5}
@@ -751,8 +764,8 @@ export default function ClassroomCanvas({
                   align="center"
                   verticalAlign="middle"
                   fontSize={12}
-                  fontStyle={isBooked || desk.isObject ? "normal" : "bold"}
-                  fill={desk.isObject ? "#475569" : (isBooked ? "#475569" : "#15803D")}
+                  fontStyle={(isBooked || desk.isObject) && !isMine ? "normal" : "bold"}
+                  fill={isMine ? "#047857" : isSelected ? "#713F12" : desk.isObject ? "#475569" : (isBooked ? "#475569" : "#15803D")}
                   // ตัดคำถ้าชื่อยาวเกิน
                   ellipsis={true}
                   wrap="none"

@@ -354,6 +354,7 @@ function BookingContent({ roomId }: { roomId: string }) {
         <div className="flex gap-4 lg:gap-6 text-xs lg:text-sm font-bold mb-2 lg:mb-6 px-4 shrink-0">
           <div className="flex items-center gap-2"><div className="w-5 h-5 bg-[#DEFF9A] border-2 border-[#4ade80] rounded-md" /> โต๊ะว่าง</div>
           <div className="flex items-center gap-2"><div className="w-5 h-5 bg-[#F1F5F9] border-2 border-[#CBD5E1] rounded-md" /> จองแล้ว</div>
+          <div className="flex items-center gap-2"><div className="w-5 h-5 bg-[#FDE047] border-2 border-[#CA8A04] rounded-md" /> ที่คุณเลือก</div>
         </div>
 
         <div className="w-full max-w-[1000px] flex flex-col flex-1 relative lg:bg-white lg:p-6 lg:rounded-2xl lg:border border-slate-200 overflow-hidden min-h-0 pb-32 lg:pb-0">
@@ -363,6 +364,8 @@ function BookingContent({ roomId }: { roomId: string }) {
             zones={zones}
             onSave={handleSeatClick}
             isReadOnly={true}
+            selectedDesk={selectedSeat}
+            myDesk={matched?.deskId}
           />
         </div>
       </div>
