@@ -47,3 +47,34 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error.message || 'Error creating zone' }, { status: 500 });
   }
 }
+
+// ลบโซน: เอาโซนออกจากโต๊ะที่เคยกำหนดไว้ด้วย (ทำในธุรกรรมเดียว)
+export async function DELETE(req: NextRequest) {
+  try {
+    await ensureDatabaseSchema();
+    const zoneId = new URL(req.url).searchParams.get('id');
+    if (!zoneId) {
+      return NextResponse.json({ error: 'id parameter is required' }, { status: 400 });
+    }
+
+    const [zone] = await sql`SELECT room_id FROM room_zones WHERE id = ${zoneId}`;
+    if (!zone) return NextResponse.json({ success: true });
+    if (!(await isAdmin(req, zone.room_id))) return unauthorized();
+
+    await sql.transaction([
+      sql`
+        UPDATE rooms
+        SET layout_config = (
+          SELECT COALESCE(jsonb_agg(CASE WHEN d->>'zoneId' = ${zoneId} THEN d - 'zoneId' ELSE d END), '[]'::jsonb)
+          FROM jsonb_array_elements(layout_config) AS d
+        )
+        WHERE id = ${zone.room_id}
+      `,
+      sql`DELETE FROM room_zones WHERE id = ${zoneId}`,
+    ]);
+
+    return NextResponse.json({ success: true });
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message || 'Error deleting zone' }, { status: 500 });
+  }
+}

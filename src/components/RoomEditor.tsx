@@ -247,6 +247,24 @@ export default function RoomEditor({ room, onDataChange, onGoHome }: { room: any
     }
   };
 
+  const handleDeleteZone = async (zone: any) => {
+    const used = (room.layout_config || []).filter((d: any) => d.zoneId === zone.id).length;
+    const note = used > 0 ? `\nโต๊ะ ${used} ตัวที่อยู่ในโซนนี้จะกลายเป็นไม่ระบุโซน` : '';
+    if (!confirm(`ลบโซน "${zone.zone_name}" ใช่หรือไม่?${note}`)) return;
+    try {
+      const res = await fetch(`/api/zones?id=${zone.id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const data = await res.json();
+        alert('ลบโซนไม่สำเร็จ: ' + (data.error || 'Unknown error'));
+        return;
+      }
+      await fetchZones();
+      await onDataChange(); // โหลดผังใหม่ ให้โต๊ะที่เคยอยู่ในโซนนี้อัปเดตตาม
+    } catch (e: any) {
+      alert('ลบโซนไม่สำเร็จ: ' + e.message);
+    }
+  };
+
   // 6. ดึงรายการโซนของห้องนี้
   const [zones, setZones] = useState<any[]>([]);
   const fetchZones = async () => {
@@ -276,9 +294,12 @@ export default function RoomEditor({ room, onDataChange, onGoHome }: { room: any
       {zones.length === 0 ? (
         <p className="text-sm text-slate-500">ยังไม่มีโซนกำหนด</p>
       ) : (
-        <ul className="list-disc list-inside text-sm text-slate-700 space-y-1">
+        <ul className="text-sm text-slate-700 space-y-1">
           {zones.map(z => (
-            <li key={z.id}> <strong>{z.zone_name}</strong>: {z.condition_text || 'ไม่มีเงื่อนไข'}</li>
+            <li key={z.id} className="flex items-start justify-between gap-2 py-1 border-b border-slate-100 last:border-0">
+              <span><strong>{z.zone_name}</strong>: {z.condition_text || 'ไม่มีเงื่อนไข'}</span>
+              <button onClick={() => handleDeleteZone(z)} className="shrink-0 text-xs text-slate-400 hover:text-red-600 hover:bg-red-50 px-2 py-1 rounded-md font-bold">ลบ</button>
+            </li>
           ))}
         </ul>
       )}
