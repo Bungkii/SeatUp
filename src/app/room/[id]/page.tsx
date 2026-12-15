@@ -141,7 +141,7 @@ function BookingContent({ roomId }: { roomId: string }) {
       }
     }, 400);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [studentId, room?.id, bookings.length]);
+  }, [studentId, room?.id, bookings.map(b => b.desk_id).join(',')]);
 
   // เข้าห้องได้เมื่อพบชื่อในระบบ หรือ (ห้องที่ไม่มีทะเบียน) พิมพ์ชื่อเองแล้ว
   const unknownId = !!matched && matched.hasRegistry && !matched.fullName;

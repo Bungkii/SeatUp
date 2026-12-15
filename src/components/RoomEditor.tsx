@@ -169,6 +169,36 @@ export default function RoomEditor({ room, onDataChange, onGoHome }: { room: any
     document.body.removeChild(link);
   };
 
+  // ย้ายที่นั่งของผู้ที่จองแล้ว
+  const [movingId, setMovingId] = useState<string | null>(null);
+  const [moveTarget, setMoveTarget] = useState('');
+
+  const freeDesks = (room.layout_config || [])
+    .filter((d: any) => !d.isObject && !d.isReserved && !bookings.some(b => b.desk_id === d.label))
+    .map((d: any) => d.label as string)
+    .sort((a: string, b: string) => a.localeCompare(b, 'th', { numeric: true }));
+
+  const handleMoveBooking = async (bookingId: string) => {
+    if (!moveTarget) return;
+    try {
+      const res = await fetch(`/api/bookings/${bookingId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ desk_id: moveTarget }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert('ย้ายที่นั่งไม่สำเร็จ: ' + (data.error || 'Unknown error'));
+      } else {
+        setMovingId(null);
+        setMoveTarget('');
+      }
+      fetchBookings();
+    } catch (e: any) {
+      alert('ย้ายที่นั่งไม่สำเร็จ: ' + e.message);
+    }
+  };
+
   // 4. ฟังก์ชันบันทึกชื่อการยืนยันหลังการจอง
   const handleConfirmName = async (bookingId: string) => {
     const name = prompt('กรุณากรอกชื่อการยืนยัน (เช่น ชื่อกิจกรรมหรือรหัสอ้างอิง)');
@@ -421,7 +451,22 @@ export default function RoomEditor({ room, onDataChange, onGoHome }: { room: any
                       {bookings.map((b) => (
                         <tr key={b.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors group">
                           <td className="p-4 text-sm text-slate-500">{new Date(b.created_at).toLocaleString('th-TH')}</td>
-                          <td className="p-4 font-bold text-slate-900">{b.desk_id}</td>
+                          <td className="p-4 font-bold text-slate-900">
+                            {movingId === b.id ? (
+                              <div className="flex items-center gap-1">
+                                <select
+                                  value={moveTarget}
+                                  onChange={(e) => setMoveTarget(e.target.value)}
+                                  className="text-sm border border-slate-300 rounded-md px-2 py-1 bg-white font-bold"
+                                >
+                                  <option value="">ย้ายไปที่...</option>
+                                  {freeDesks.map((label: string) => <option key={label} value={label}>{label}</option>)}
+                                </select>
+                                <button onClick={() => handleMoveBooking(b.id)} disabled={!moveTarget} className="text-xs bg-slate-900 text-white px-2 py-1.5 rounded-md font-bold disabled:opacity-40">ตกลง</button>
+                                <button onClick={() => { setMovingId(null); setMoveTarget(''); }} className="text-xs text-slate-500 px-2 py-1.5 rounded-md hover:bg-slate-100">ยกเลิก</button>
+                              </div>
+                            ) : b.desk_id}
+                          </td>
                           <td className="p-4 font-medium text-slate-700">{b.user_name}</td>
                           <td className="p-4 text-sm text-slate-600">
                             {b.confirmation_name ? (
@@ -432,7 +477,13 @@ export default function RoomEditor({ room, onDataChange, onGoHome }: { room: any
                               </button>
                             )}
                           </td>
-                          <td className="p-4 text-right">
+                          <td className="p-4 text-right whitespace-nowrap">
+                            <button
+                              onClick={() => { setMovingId(b.id); setMoveTarget(''); }}
+                              className="text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                            >
+                              ย้าย
+                            </button>
                             <button 
                               onClick={() => handleDeleteBooking(b.id)} 
                               className="text-slate-400 hover:text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider transition-all opacity-100 md:opacity-0 md:group-hover:opacity-100"
