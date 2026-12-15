@@ -49,12 +49,12 @@ export default function RoomEditor({ room, onDataChange, onGoHome }: { room: any
   }, [room.id]);
 
   // ปรับ parameter ให้เป็น any เพื่อรับค่าจาก Canvas
-  const handleSave = async (updatedData: any) => {
+  const handleSave = async (updatedData: any, renames?: { from: string; to: string }[]) => {
     try {
       const res = await fetch(`/api/rooms/${room.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ layout_config: updatedData }),
+        body: JSON.stringify({ layout_config: updatedData, renames }),
       });
 
       if (!res.ok) {
@@ -62,6 +62,7 @@ export default function RoomEditor({ room, onDataChange, onGoHome }: { room: any
         throw new Error(errData.error || 'Failed to save layout');
       }
       await onDataChange();
+      if (renames?.length) fetchBookings();
     } catch (error: any) {
       alert('เกิดข้อผิดพลาด: ' + error.message);
     }

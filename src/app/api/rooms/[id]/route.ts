@@ -36,6 +36,22 @@ export async function PATCH(
 
     if ('layout_config' in body) {
       const layoutJson = JSON.stringify(body.layout_config);
+
+      // เปลี่ยนชื่อโต๊ะที่มีผู้จอง: ย้ายการจองตามชื่อใหม่ในธุรกรรมเดียวกับการบันทึกผัง
+      const renames = (Array.isArray(body.renames) ? body.renames : [])
+        .filter((r: any) => typeof r?.from === 'string' && typeof r?.to === 'string' && r.from !== r.to);
+      if (renames.length > 0) {
+        const labels = (body.layout_config as any[]).map((d) => d.label);
+        if (new Set(labels).size !== labels.length) {
+          return NextResponse.json({ error: 'ชื่อโต๊ะซ้ำกันในผัง' }, { status: 400 });
+        }
+        const results = await sql.transaction([
+          sql`UPDATE rooms SET layout_config = ${layoutJson}::jsonb WHERE id = ${id} RETURNING *`,
+          ...renames.map((r: any) => sql`UPDATE bookings SET desk_id = ${r.to} WHERE room_id = ${id} AND desk_id = ${r.from}`),
+        ]);
+        return NextResponse.json(publicRoom((results[0] as any[])[0]));
+      }
+
       const rows = await sql`
         UPDATE rooms 
         SET layout_config = ${layoutJson}::jsonb 

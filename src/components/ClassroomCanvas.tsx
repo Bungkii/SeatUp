@@ -7,7 +7,8 @@ interface ClassroomCanvasProps {
   initialLayout: any[];
   bookings?: any[]; // เพิ่ม Prop รับข้อมูลการจอง
   zones?: any[]; // เพิ่ม Prop รับข้อมูล Zone
-  onSave: (data: any) => void;
+  // โหมดแก้ผัง: onSave(ผัง, รายการเปลี่ยนชื่อโต๊ะ) / โหมดผู้จอง: onSave(ชื่อโต๊ะ, รหัสโซน)
+  onSave: (a: any, b?: any) => void;
   isReadOnly?: boolean;
 }
 
@@ -929,11 +930,12 @@ export default function ClassroomCanvas({
                   if (desks.some((d: any) => d.id !== editingDesk.id && String(d.label).trim() === label)) {
                     return showAlert(`ชื่อ "${label}" ซ้ำกับโต๊ะอื่นในผัง`);
                   }
-                  // โต๊ะที่มีคนจองแล้ว ห้ามเปลี่ยนชื่อหรือเปลี่ยนเป็นสิ่งของ
+                  // โต๊ะที่มีคนจองแล้ว เปลี่ยนเป็นสิ่งของไม่ได้ (เปลี่ยนชื่อได้ การจองจะย้ายตามชื่อใหม่)
                   const hasBooking = original && bookings.some(b => b.desk_id === original.label);
-                  if (hasBooking && (label !== original.label || editingDesk.isObject)) {
-                    return showAlert('โต๊ะนี้มีผู้จองแล้ว ไม่สามารถเปลี่ยนชื่อหรือเปลี่ยนเป็นสิ่งของได้ (ลบการจองก่อน)');
+                  if (hasBooking && editingDesk.isObject) {
+                    return showAlert('โต๊ะนี้มีผู้จองแล้ว ไม่สามารถเปลี่ยนเป็นสิ่งของได้ (ลบการจองก่อน)');
                   }
+                  const renames = hasBooking && label !== original.label ? [{ from: original.label, to: label }] : undefined;
                   if (hasBooking && editingDesk.isReserved && !original.isReserved) {
                     return showAlert('โต๊ะนี้มีผู้จองอยู่แล้ว ไม่จำเป็นต้องล็อก');
                   }
@@ -956,7 +958,7 @@ export default function ClassroomCanvas({
                   const newDesks = desks.map((d: any) => d.id === editingDesk.id ? updated : d);
                   setDesks(newDesks);
                   setEditingDesk(null);
-                  onSave(newDesks); // บันทึกลงฐานข้อมูลทันทีเมื่อแก้ไข
+                  onSave(newDesks, renames); // บันทึกลงฐานข้อมูลทันทีเมื่อแก้ไข (พร้อมย้ายการจองตามชื่อใหม่)
                 }}
                 className="px-5 py-2 bg-red-600 text-white font-bold rounded-lg hover:bg-red-700 transition-colors text-sm uppercase"
               >
